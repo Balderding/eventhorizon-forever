@@ -1,6 +1,6 @@
 -- Options.lua: in-game settings window for EventHorizon.
---   /ehz          open or close this window
---   /ehz toggle   turn EventHorizon on or off (the old /ehz)
+--   /eh          open or close this window
+--   /eh toggle   turn EventHorizon on or off (the old /eh)
 -- Also listed under Options > AddOns > EventHorizon.
 --
 -- Settings are saved per character in EventHorizonDB.ui and override the
@@ -410,7 +410,7 @@ local function createWindow()
 
   local hint = win:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
   hint:SetPoint('BOTTOM', 0, 18)
-  hint:SetText('/ehz opens this window, /ehz toggle turns EventHorizon on/off')
+  hint:SetText('/eh opens this window, /eh toggle turns EventHorizon on/off')
 
   win:SetScript('OnShow', function() ns:RefreshOptions() end)
   win:Hide()

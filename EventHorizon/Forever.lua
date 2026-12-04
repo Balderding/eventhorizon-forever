@@ -87,7 +87,7 @@ function F.Error(err)
     while #s.errors > ERRMAX do table.remove(s.errors, 1) end
   end
   if DEFAULT_CHAT_FRAME and F.chatErrors ~= false then
-    DEFAULT_CHAT_FRAME:AddMessage('|cffffd200EventHorizon error|r (saved for /ehz errors): ' .. msg:sub(1, 180))
+    DEFAULT_CHAT_FRAME:AddMessage('|cffffd200EventHorizon error|r (saved for /eh errors): ' .. msg:sub(1, 180))
   end
 end
 

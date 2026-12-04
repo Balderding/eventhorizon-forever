@@ -2476,7 +2476,7 @@ function ns:CheckRequirements()
         spellframe = self:CreateSpellBar(config)
         self.frames.frames[i] = spellframe
       end
-      -- Bars the player switched off in the settings (/ehz > Choose bars).
+      -- Bars the player switched off in the settings (/eh > Choose bars).
       table.insert(self.frames.available, spellframe)
       local hidden = ns.IsBarHidden and ns:IsBarHidden(spellframe)
       if hidden then
@@ -3850,19 +3850,20 @@ function ns:Initialize()
 
   SLASH_EVENTHORIZON1 = '/eventhorizon'
   SLASH_EVENTHORIZON2 = '/ehz'
+  SLASH_EVENTHORIZON3 = '/eh'
   SlashCmdList['EVENTHORIZON'] = function(msg)
     local cmd = string.lower(msg)
     local toggle = cmd == 'toggle'
 
     if cmd == 'help' then
-      print('Use "/eventhorizon" or "/ehz" to show or hide EventHorizon.')
-      print('To enable or disable a module, use "/ehz ModuleName". For example, "/ehz redshift".')
-      print('To see a list of currently installed modules and visible bars, use "/ehz status".')
-    print('"/ehz errors" shows recorded errors, "/ehz probe" writes a diagnostic to the log, "/ehz talents" shows talent trees.')
+      print('Use "/eventhorizon" or "/eh" to show or hide EventHorizon.')
+      print('To enable or disable a module, use "/eh ModuleName". For example, "/eh redshift".')
+      print('To see a list of currently installed modules and visible bars, use "/eh status".')
+    print('"/eh errors" shows recorded errors, "/eh probe" writes a diagnostic to the log, "/eh talents" shows talent trees.')
       if anchor[2]=='EventHorizonHandle' then
         print('  EventHorizon is currently '..(EventHorizonDB.isLocked and 'locked.' or 'movable.'))
-        print('  To '..(EventHorizonDB.isLocked and 'unlock ' or 'lock ')..'EventHorizon, use "/ehz lock".')
-        print('  If you are unable see or move EventHorizon, use "/ehz reset".')
+        print('  To '..(EventHorizonDB.isLocked and 'unlock ' or 'lock ')..'EventHorizon, use "/eh lock".')
+        print('  If you are unable see or move EventHorizon, use "/eh reset".')
       end
     elseif cmd == 'status' then
       print('Installed plugins:')
@@ -3919,17 +3920,17 @@ function ns:Initialize()
       print(string.lower(msg)..' has been turned '..((self.modules[string.lower(msg)].isActive == true) and 'ON' or 'OFF')..'.')
     elseif toggle then
       if self.isActive then
-        print('Deactivating. Use "/ehz help" to see what else you can do.')
+        print('Deactivating. Use "/eh help" to see what else you can do.')
         self:Deactivate()
         mainframe:UnregisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
       else
-        print('Activating. Use "/ehz help" to see what else you can do.')
+        print('Activating. Use "/eh help" to see what else you can do.')
         print('Will be hidden automatically if there\' no active bars')
         self:Activate()
         self:CheckTalents()
       end
     else
-      print('Invalid command. Use "/ehz" alone to open the settings, "/ehz toggle" to show or hide EventHorizon, or "/ehz help" to see a list of commands.')
+      print('Invalid command. Use "/eh" alone to open the settings, "/eh toggle" to show or hide EventHorizon, or "/eh help" to see a list of commands.')
     end
     EventHorizonDB.isActive = self.isActive
   end
@@ -4343,7 +4344,7 @@ Redshift.Init = function ()
 
   if settingsChanged then
     local ends = ns.config.enableRedshift and 'enabled' or 'disabled'
-    local settingsString = "Redshift has been "..ends.." via config.lua. Ingame settings have been adjusted to match. Use /ehz redshift to enable or disable Redshift as needed."
+    local settingsString = "Redshift has been "..ends.." via config.lua. Ingame settings have been adjusted to match. Use /eh redshift to enable or disable Redshift as needed."
     EventHorizonDB.redshift.isActive = ns.config.enableRedshift
   end
 
