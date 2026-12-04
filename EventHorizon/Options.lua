@@ -31,6 +31,11 @@ local function captureDefaults()
     hideIcons = c.hideIcons and true or false,
     backdrop = c.backdrop and true or false,
     bgalpha = (ns.colors and ns.colors.bgcolor and ns.colors.bgcolor[4]) or 0.6,
+    idleBars = 'hide',   -- 'show', 'fade' (keep its place) or 'hide' (fade, then close the gap)
+    fadeDelay = 3,       -- seconds with nothing going on before a bar fades
+    fadeFrame = true,    -- fade the whole frame when every bar is idle
+    idleAlpha = 0,       -- opacity of the whole frame when idle
+    snap = true,         -- snap to the screen centre and other frames while dragging
   }
 end
 
@@ -110,7 +115,7 @@ function ns:ApplyLayout()
       ns.frames.gcd:SetPoint('LEFT', mf, 'LEFT', vars.nowleft, 0)
     end
   end
-  updateMouse()
+  if ns.UpdateMover then ns.UpdateMover() end
 end
 
 ------------------------------------------------------------------------
@@ -132,13 +137,186 @@ local function canMove()
   return EventHorizonHandle and not EventHorizonDB.isLocked
 end
 
+-- Rectangle of a frame in UIParent units: left, right, bottom, top.
+local function rectOf(f)
+  local ok, l, b, w, h = pcall(f.GetRect, f)
+  if not ok or not l or not w then return end
+  local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  return l * k, (l + w) * k, b * k, (b + h) * k
+end
+
+-- Frames to snap to: Blizzard's Edit Mode frames plus the usual UI frames.
+local SNAP_NAMES = { 'PlayerFrame', 'TargetFrame', 'FocusFrame', 'PetFrame', 'MainMenuBar', 'MainActionBar',
+  'MultiBarBottomLeft', 'MultiBarBottomRight', 'MultiBarRight', 'MultiBarLeft', 'MultiBar5', 'MultiBar6', 'MultiBar7',
+  'StanceBar', 'PetActionBar', 'PossessActionBar', 'PlayerCastingBarFrame', 'CastingBarFrame', 'MinimapCluster',
+  'ChatFrame1', 'ObjectiveTrackerFrame', 'BuffFrame', 'DebuffFrame', 'PartyFrame', 'CompactRaidFrameContainer',
+  'MicroMenuContainer', 'BagsBar', 'MainStatusTrackingBarContainer', 'EncounterBar', 'ExtraAbilityContainer' }
+
+local function isOurs(f)
+  local mf = ns.mainframe
+  while f do
+    if f == mf then return true end
+    local ok, p = pcall(f.GetParent, f)
+    if not ok then return false end
+    f = p
+  end
+  return false
+end
+
+local function snapTargets()
+  local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+  local xs = { { W / 2, true }, { 0 }, { W } } -- { position, is the screen centre }
+  local ys = { { H / 2, true }, { 0 }, { H } }
+  local seen, frames = {}, {}
+  local em = EditModeManagerFrame
+  if em and type(em.registeredSystemFrames) == 'table' then
+    for _, f in pairs(em.registeredSystemFrames) do frames[#frames + 1] = f end
+  end
+  for _, n in ipairs(SNAP_NAMES) do
+    if _G[n] then frames[#frames + 1] = _G[n] end
+  end
+  for _, f in ipairs(frames) do
+    if type(f) == 'table' and not seen[f] then
+      seen[f] = true
+      local ok, vis = pcall(function() return f:IsVisible() and not (f.IsForbidden and f:IsForbidden()) end)
+      if ok and vis and not isOurs(f) then
+        local l, r, b, t = rectOf(f)
+        if l and r - l > 4 and t - b > 4 and r - l < W * 0.9 then
+          xs[#xs + 1] = { l }; xs[#xs + 1] = { r }; xs[#xs + 1] = { (l + r) / 2 }
+          ys[#ys + 1] = { b }; ys[#ys + 1] = { t }; ys[#ys + 1] = { (b + t) / 2 }
+        end
+      end
+    end
+  end
+  return xs, ys
+end
+
+-- Closest snap within reach: returns the shift and the target line, or 0.
+local SNAP = 10
+local function bestSnap(mine, targets)
+  local best, line, centre = SNAP + 1, nil, nil
+  for _, m in ipairs(mine) do
+    for _, t in ipairs(targets) do
+      local d = t[1] - m
+      if math.abs(d) < math.abs(best) then best, line, centre = d, t[1], t[2] end
+    end
+  end
+  if line then return best, line, centre end
+  return 0
+end
+
+-- Guides: centre lines while dragging, bright lines where it snaps, and a readout.
+local guides
+local function makeGuides()
+  guides = CreateFrame('Frame', nil, UIParent)
+  guides:SetAllPoints(UIParent)
+  guides:SetFrameStrata('FULLSCREEN_DIALOG')
+  local function line(r, g, b, a)
+    local t = guides:CreateTexture(nil, 'OVERLAY')
+    t:SetColorTexture(r, g, b, a)
+    return t
+  end
+  guides.cv = line(1, 1, 1, 0.35)
+  guides.cv:SetPoint('TOP'); guides.cv:SetPoint('BOTTOM'); guides.cv:SetWidth(1)
+  guides.ch = line(1, 1, 1, 0.35)
+  guides.ch:SetPoint('LEFT'); guides.ch:SetPoint('RIGHT'); guides.ch:SetHeight(1)
+  guides.sv = line(1, 0.82, 0, 0.9); guides.sv:SetWidth(2)
+  guides.sh = line(1, 0.82, 0, 0.9); guides.sh:SetHeight(2)
+  guides.text = guides:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightLarge')
+  guides.text:SetPoint('TOP', 0, -120)
+  guides:Hide()
+end
+
+local function placeHandle(l, b, drag)
+  local h = EventHorizonHandle
+  local k = h:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  h:ClearAllPoints()
+  h:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', (l + drag.dx) / k, (b + drag.dy) / k)
+end
+
+local drag
+local function dragUpdate()
+  local mf = ns.mainframe
+  local u = UIParent:GetEffectiveScale()
+  local cx, cy = GetCursorPosition()
+  cx, cy = cx / u, cy / u
+  local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+  local w, h = drag.w, drag.h
+  local l, b = cx + drag.gx, cy + drag.gy
+  guides.sv:Hide(); guides.sh:Hide()
+  if get('snap') and not IsShiftKeyDown() then
+    local sx, lx = bestSnap({ l, l + w, l + w / 2 }, drag.xs)
+    local sy, ly = bestSnap({ b, b + h, b + h / 2 }, drag.ys)
+    l, b = l + sx, b + sy
+    if lx then
+      guides.sv:ClearAllPoints()
+      guides.sv:SetPoint('TOP', UIParent, 'TOPLEFT', lx, 0)
+      guides.sv:SetPoint('BOTTOM', UIParent, 'BOTTOMLEFT', lx, 0)
+      guides.sv:Show()
+    end
+    if ly then
+      guides.sh:ClearAllPoints()
+      guides.sh:SetPoint('LEFT', UIParent, 'BOTTOMLEFT', 0, ly)
+      guides.sh:SetPoint('RIGHT', UIParent, 'BOTTOMRIGHT', 0, ly)
+      guides.sh:Show()
+    end
+  end
+  l = math.max(0, math.min(W - w, l))
+  b = math.max(0, math.min(H - h, b))
+  placeHandle(l, b, drag)
+  guides.text:SetFormattedText('X %+d   Y %+d  (from the screen centre)\nShift: no snapping',
+    math.floor(l + w / 2 - W / 2 + 0.5), math.floor(b + h / 2 - H / 2 + 0.5))
+end
+
+local function startMoving()
+  local mf, h = ns.mainframe, EventHorizonHandle
+  local l, r, b, t = rectOf(mf)
+  local hl, _, hb = rectOf(h)
+  if not (l and hl) then
+    -- No layout yet: plain drag.
+    h:StartMoving()
+    mf.ehMoving = 'plain'
+    return
+  end
+  if not guides then makeGuides() end
+  local u = UIParent:GetEffectiveScale()
+  local cx, cy = GetCursorPosition()
+  cx, cy = cx / u, cy / u
+  local xs, ys = snapTargets()
+  drag = { dx = hl - l, dy = hb - b, gx = l - cx, gy = b - cy, w = r - l, h = t - b, xs = xs, ys = ys }
+  mf.ehMoving = true
+  guides:SetScript('OnUpdate', function() F.Try(dragUpdate) end)
+  guides:Show()
+  dragUpdate()
+end
+
 local function stopMoving()
   local mf = ns.mainframe
-  if mf and mf.ehMoving then
-    mf.ehMoving = nil
-    EventHorizonHandle:StopMovingOrSizing()
-    savePoint()
+  if not (mf and mf.ehMoving) then return end
+  if mf.ehMoving == 'plain' then EventHorizonHandle:StopMovingOrSizing() end
+  mf.ehMoving = nil
+  if guides then
+    guides:SetScript('OnUpdate', nil)
+    guides:Hide()
   end
+  savePoint()
+end
+
+-- Centre the frame on the screen: axis 'x' (left-right) or 'y' (up-down).
+function ns:CenterFrame(axis)
+  local mf, h = ns.mainframe, EventHorizonHandle
+  if not (mf and h) then return end
+  local l, r, b, t = rectOf(mf)
+  local hl, _, hb = rectOf(h)
+  if not (l and hl) then return end
+  local d = { dx = hl - l, dy = hb - b }
+  if axis == 'x' then
+    l = UIParent:GetWidth() / 2 - (r - l) / 2
+  else
+    b = UIParent:GetHeight() / 2 - (t - b) / 2
+  end
+  placeHandle(l, b, d)
+  savePoint()
 end
 
 local function updateMouse()
@@ -161,8 +339,7 @@ local function setupAltDrag()
   glow:Hide()
   mf:SetScript('OnMouseDown', function(self, button)
     if button == 'LeftButton' and canMove() and IsAltKeyDown() then
-      self.ehMoving = true
-      EventHorizonHandle:StartMoving()
+      F.Try(startMoving)
     end
   end)
   mf:SetScript('OnMouseUp', function() stopMoving() end)
@@ -182,8 +359,13 @@ local function setupAltDrag()
   altWatch = CreateFrame('Frame')
   altWatch:RegisterEvent('MODIFIER_STATE_CHANGED')
   altWatch:SetScript('OnEvent', function() F.Try(updateMouse) end)
-  -- The old tiny drag handle is replaced by Alt + drag.
-  if EventHorizonHandle then EventHorizonHandle:Hide() end
+  -- The old tiny drag handle is replaced by Alt + drag; it stays as the
+  -- invisible anchor of the frame.
+  if EventHorizonHandle then
+    EventHorizonHandle:Show()
+    EventHorizonHandle:SetAlpha(0)
+    EventHorizonHandle:EnableMouse(false)
+  end
 end
 
 function ns:SetLocked(locked)
@@ -306,7 +488,7 @@ end
 ------------------------------------------------------------------------
 -- Window
 ------------------------------------------------------------------------
-local win
+local win, barwin
 
 local function setKey(key)
   return function(v)
@@ -318,7 +500,7 @@ end
 
 local function createWindow()
   win = CreateFrame('Frame', 'EventHorizonOptions', UIParent, 'BackdropTemplate')
-  win:SetSize(380, 672)
+  win:SetSize(740, 672)
   win:SetPoint('CENTER')
   win:SetFrameStrata('DIALOG')
   win:SetToplevel(true)
@@ -352,6 +534,43 @@ local function createWindow()
   local reset = Button(win, 'Reset position', 130, function() ns:ResetPosition() end)
   reset:SetPoint('TOPLEFT', x + 200, y)
   y = y - 34
+
+  local center1 = Button(win, 'Centre left-right', 150, function() ns:CenterFrame('x') end)
+  center1:SetPoint('TOPLEFT', x + 360, -70)
+  local center2 = Button(win, 'Centre up-down', 150, function() ns:CenterFrame('y') end)
+  center2:SetPoint('LEFT', center1, 'RIGHT', 10, 0)
+  local snapcb = Check(win, 'Snap to the screen centre and other frames (Shift while dragging: off)',
+    function() return get('snap') end, setKey('snap'))
+  snapcb:SetPoint('TOPLEFT', x + 356, -100)
+  snapcb.label:SetWidth(300)
+  snapcb.label:SetJustifyH('LEFT')
+
+  -- Idle (right column)
+  local rx, ry = x + 360, -150
+  local idleTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+  idleTitle:SetPoint('TOPLEFT', rx, ry)
+  idleTitle:SetText('When a spell has nothing going on')
+  ry = ry - 24
+  local modes = { show = 'Always show the bar', fade = 'Fade the bar out (keeps its place)', hide = 'Fade the bar out and close the gap' }
+  local order = { 'show', 'fade', 'hide' }
+  for _, m in ipairs(order) do
+    local cb = Check(win, modes[m], function() return get('idleBars') == m end, function()
+      db().idleBars = m
+      ns:RefreshOptions()
+    end)
+    cb:SetPoint('TOPLEFT', rx - 4, ry)
+    ry = ry - 26
+  end
+  ry = ry - 6
+  local fd = Slider(win, 'Fade after (seconds)', 'fadeDelay', 0.5, 15, 0.5)
+  fd:SetPoint('TOPLEFT', rx, ry); ry = ry - 52
+  local ff = Check(win, 'Fade the whole frame when every bar is idle', function() return get('fadeFrame') end, setKey('fadeFrame'))
+  ff:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 32
+  local ia = Slider(win, 'Whole frame opacity when idle', 'idleAlpha', 0, 1, 0.05)
+  ia:SetPoint('TOPLEFT', rx, ry); ry = ry - 52
+  local altHint = win:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
+  altHint:SetPoint('TOPLEFT', rx, ry)
+  altHint:SetText('Hold Alt to see everything while it is faded.')
 
   -- Size
   local sliders = {
@@ -453,7 +672,6 @@ local function recheck()
   end
 end
 
-local barwin
 local rows = {}
 
 local function createBarWindow()
@@ -544,6 +762,92 @@ function ns:ToggleBarList(show)
   if show == nil then show = not barwin:IsShown() end
   barwin:SetShown(show)
 end
+
+------------------------------------------------------------------------
+-- Idle: a bar with nothing on it (no aura, cooldown or cast) fades out after
+-- a few seconds; with 'hide' the bars below move up to close the gap. When
+-- every bar is idle the whole frame fades too. Holding Alt shows everything.
+------------------------------------------------------------------------
+local layoutSig
+
+local origSetFrameDimensions = ns.SetFrameDimensions
+function ns:SetFrameDimensions(...)
+  layoutSig = nil
+  return origSetFrameDimensions(self, ...)
+end
+
+local function approach(a, target, step)
+  if a < target then return math.min(target, a + step) end
+  return math.max(target, a - step)
+end
+
+local function collapse(shown, visible)
+  local sig = {}
+  for i, sf in ipairs(visible) do sig[i] = tostring(sf) end
+  sig = table.concat(sig, ',') .. '/' .. #shown
+  if sig == layoutSig then return end
+  layoutSig = sig
+  local mf, vars, c = ns.mainframe, ns.vars, ns.config
+  local iconw = c.hideIcons and 0 or c.height
+  local inList = {}
+  for i, sf in ipairs(visible) do
+    inList[sf] = true
+    sf:ClearAllPoints()
+    sf:SetPoint('RIGHT', mf, 'RIGHT')
+    if i == 1 then
+      sf:SetPoint('TOPLEFT', mf, 'TOPLEFT', iconw, 0)
+    else
+      sf:SetPoint('TOPLEFT', visible[i - 1], 'BOTTOMLEFT', 0, -vars.barspacing)
+    end
+  end
+  for _, sf in ipairs(shown) do
+    if not inList[sf] then
+      sf:ClearAllPoints()
+      sf:SetPoint('RIGHT', mf, 'RIGHT')
+      sf:SetPoint('TOPLEFT', mf, 'TOPLEFT', iconw, 0)
+    end
+  end
+  local n = #visible
+  mf:SetHeight(math.max(1, n * (vars.barheight + vars.barspacing) - vars.barspacing))
+end
+
+local function fadeStep(dt)
+  local mf = ns.mainframe
+  if not (ns.isReady and mf and ns.frames and ns.frames.shown) then return end
+  local now = GetTime()
+  local mode, delay = get('idleBars'), get('fadeDelay')
+  local force = IsAltKeyDown() or mf.ehMoving or (win and win:IsShown()) or (barwin and barwin:IsShown())
+  local step = dt / 0.4 -- a full fade takes 0.4 s
+  local shown, visible, anyRecent = ns.frames.shown, {}, false
+  for _, sf in ipairs(shown) do
+    if sf.indicators and #sf.indicators > 0 then sf.ehLast = now end
+    sf.ehLast = sf.ehLast or now
+    local recent = now - sf.ehLast < delay
+    if recent then anyRecent = true end
+    local live = force or mode == 'show' or recent
+    local a = approach(sf:GetAlpha(), live and 1 or 0, step)
+    sf:SetAlpha(a)
+    if live or a > 0.01 then visible[#visible + 1] = sf end
+  end
+  if mode == 'hide' and not force then
+    collapse(shown, visible)
+  elseif layoutSig then
+    ns:SetFrameDimensions() -- put every bar back in its place
+  end
+  local target = 1
+  if get('fadeFrame') and not force and not anyRecent then target = get('idleAlpha') end
+  mf:SetAlpha(approach(mf:GetAlpha(), target, step))
+end
+
+local fader = CreateFrame('Frame')
+local acc = 0
+fader:SetScript('OnUpdate', function(_, elapsed)
+  acc = acc + elapsed
+  if acc < 0.05 then return end
+  local dt = acc
+  acc = 0
+  F.Try(fadeStep, dt)
+end)
 
 -- Set up Alt + drag once the frame exists.
 local readyWatch = CreateFrame('Frame')
