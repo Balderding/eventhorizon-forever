@@ -3842,7 +3842,7 @@ function ns:Initialize()
   SLASH_EVENTHORIZON2 = '/ehz'
   SlashCmdList['EVENTHORIZON'] = function(msg)
     local cmd = string.lower(msg)
-    local toggle = not(msg) or cmd == ''
+    local toggle = cmd == 'toggle'
 
     if cmd == 'help' then
       print('Use "/eventhorizon" or "/ehz" to show or hide EventHorizon.')
@@ -3872,6 +3872,11 @@ function ns:Initialize()
       else
         print"The frame is otherwise anchored. Adjust config.anchor in [my]config.lua to move EventHorizon."
       end
+    elseif cmd == '' or cmd == 'config' or cmd == 'options' then
+      ns:ToggleOptions()
+    elseif cmd == 'lock' and ns.SetLocked then
+      ns:SetLocked(not EventHorizonDB.isLocked)
+      print('EventHorizon position is now '..(EventHorizonDB.isLocked and 'locked.' or 'unlocked (Alt + drag to move).'))
     elseif cmd == 'lock' then
       if anchor[2]=='EventHorizonHandle' then
         if EventHorizonHandle:IsShown() then
@@ -3914,7 +3919,7 @@ function ns:Initialize()
         self:CheckTalents()
       end
     else
-      print('Invalid command. Use "/ehz" alone to show or hide EventHorizon, or "/ehz help" to see a list of commands.')
+      print('Invalid command. Use "/ehz" alone to open the settings, "/ehz toggle" to show or hide EventHorizon, or "/ehz help" to see a list of commands.')
     end
     EventHorizonDB.isActive = self.isActive
   end

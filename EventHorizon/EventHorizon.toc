@@ -10,6 +10,7 @@
 Compat.lua
 Forever.lua
 EventHorizon.lua
+Options.lua
 config.lua
 # myconfig.lua
 trinkets.lua
