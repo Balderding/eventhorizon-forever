@@ -2370,6 +2370,8 @@ function ns:CheckRequirements()
 
   table.wipe(self.frames.active)
   table.wipe(self.frames.mouseover)
+  self.frames.available = self.frames.available or {}
+  table.wipe(self.frames.available)
   F.Try(F.ScanSpellbook)
   --print('checkrequirements')
   --print(GetTime())
@@ -2474,9 +2476,16 @@ function ns:CheckRequirements()
         spellframe = self:CreateSpellBar(config)
         self.frames.frames[i] = spellframe
       end
-      table.insert(self.frames.active, spellframe)
+      -- Bars the player switched off in the settings (/ehz > Choose bars).
+      table.insert(self.frames.available, spellframe)
+      local hidden = ns.IsBarHidden and ns:IsBarHidden(spellframe)
+      if hidden then
+        spellframe:Deactivate()
+      else
+        table.insert(self.frames.active, spellframe)
+      end
 
-      if spellframe.usemouseover then
+      if spellframe.usemouseover and not hidden then
         table.insert(self.frames.mouseover, spellframe)
       end
 
@@ -2499,6 +2508,7 @@ function ns:CheckRequirements()
   end
 
   ns:ModuleEvent('CheckTalents')
+  if ns.RefreshBarList then F.Try(ns.RefreshBarList) end
 end
 
 -- A stance/form in a config is either the index on the stance bar (1..10) or,

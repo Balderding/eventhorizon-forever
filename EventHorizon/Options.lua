@@ -318,7 +318,7 @@ end
 
 local function createWindow()
   win = CreateFrame('Frame', 'EventHorizonOptions', UIParent, 'BackdropTemplate')
-  win:SetSize(380, 640)
+  win:SetSize(380, 672)
   win:SetPoint('CENTER')
   win:SetFrameStrata('DIALOG')
   win:SetToplevel(true)
@@ -395,8 +395,13 @@ local function createWindow()
   end)
   cb4:SetPoint('TOPLEFT', x - 4, y); y = y - 36
 
+  local chooseBars = Button(win, 'Choose bars...', 150, function() ns:ToggleBarList() end)
+  chooseBars:SetPoint('TOPLEFT', x, y)
+  y = y - 32
+
   local resetAll = Button(win, 'Reset all to defaults', 180, function()
-    EventHorizonDB.ui = {}
+    local hiddenBars = db().hiddenBars
+    EventHorizonDB.ui = { hiddenBars = hiddenBars } -- bar choices are kept
     F.Try(ns.ApplyUISettings, ns)
     F.Try(ns.ApplyLayout, ns)
     ns:RefreshOptions()
@@ -423,6 +428,121 @@ function ns:ToggleOptions(show)
   if not win then createWindow() end
   if show == nil then show = not win:IsShown() end
   win:SetShown(show)
+end
+
+------------------------------------------------------------------------
+-- Choose bars: tick the bars to show
+------------------------------------------------------------------------
+local function barKey(sf)
+  return sf.spellname or (sf.slotName) or '?'
+end
+
+function ns:IsBarHidden(sf)
+  local h = EventHorizonDB and EventHorizonDB.ui and EventHorizonDB.ui.hiddenBars
+  return h and h[barKey(sf)] and true or false
+end
+
+local function recheck()
+  if ns.checkTalentsSafe then
+    ns.checkTalentsSafe()
+    if InCombatLockdown and InCombatLockdown() then
+      print('EventHorizon: bar changes apply when combat ends.')
+    end
+  else
+    ns:CheckTalents()
+  end
+end
+
+local barwin
+local rows = {}
+
+local function createBarWindow()
+  barwin = CreateFrame('Frame', 'EventHorizonBarList', UIParent, 'BackdropTemplate')
+  barwin:SetWidth(300)
+  barwin:SetFrameStrata('DIALOG')
+  barwin:SetToplevel(true)
+  barwin:SetClampedToScreen(true)
+  barwin:SetBackdrop({ bgFile = 'Interface\\DialogFrame\\UI-DialogBox-Background', edgeFile = 'Interface\\DialogFrame\\UI-DialogBox-Border',
+    tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+  barwin:EnableMouse(true)
+  barwin:SetMovable(true)
+  barwin:RegisterForDrag('LeftButton')
+  barwin:SetScript('OnDragStart', barwin.StartMoving)
+  barwin:SetScript('OnDragStop', barwin.StopMovingOrSizing)
+  if win then
+    barwin:SetPoint('TOPLEFT', win, 'TOPRIGHT', 4, 0)
+  else
+    barwin:SetPoint('CENTER')
+  end
+  tinsert(UISpecialFrames, 'EventHorizonBarList')
+  local title = barwin:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
+  title:SetPoint('TOP', 0, -18)
+  title:SetText('Bars to show')
+  local close = CreateFrame('Button', nil, barwin, 'UIPanelCloseButton')
+  close:SetPoint('TOPRIGHT', -6, -6)
+  barwin.empty = barwin:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+  barwin.empty:SetPoint('TOP', 0, -50)
+  barwin.empty:SetWidth(250)
+  barwin.empty:SetText('No bars yet: bars appear once your character knows the spell.')
+  barwin.note = barwin:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
+  barwin.note:SetPoint('BOTTOM', 0, 18)
+  barwin.note:SetText('More bars appear as you learn spells.')
+  barwin:SetScript('OnShow', function() ns.RefreshBarList() end)
+  barwin:Hide()
+end
+
+local function row(i)
+  local r = rows[i]
+  if r then return r end
+  r = CreateFrame('CheckButton', nil, barwin, 'UICheckButtonTemplate')
+  r:SetSize(26, 26)
+  r:SetPoint('TOPLEFT', 22, -44 - (i - 1) * 28)
+  r.icon = r:CreateTexture(nil, 'ARTWORK')
+  r.icon:SetSize(22, 22)
+  r.icon:SetPoint('LEFT', r, 'RIGHT', 2, 0)
+  r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  r.label = r:CreateFontString(nil, 'ARTWORK', 'GameFontHighlight')
+  r.label:SetPoint('LEFT', r.icon, 'RIGHT', 6, 0)
+  r.label:SetWidth(200)
+  r.label:SetJustifyH('LEFT')
+  r:SetScript('OnClick', function(self)
+    local h = db()
+    h.hiddenBars = h.hiddenBars or {}
+    h.hiddenBars[self.key] = (not self:GetChecked()) or nil
+    recheck()
+  end)
+  rows[i] = r
+  return r
+end
+
+function ns.RefreshBarList()
+  if not (barwin and barwin:IsShown()) then return end
+  local list, seen = {}, {}
+  for _, sf in ipairs(ns.frames.available or {}) do
+    local k = barKey(sf)
+    if not seen[k] then
+      seen[k] = true
+      list[#list + 1] = sf
+    end
+  end
+  for i, sf in ipairs(list) do
+    local r = row(i)
+    r.key = barKey(sf)
+    r.label:SetText(r.key)
+    local tex = sf.icon and sf.icon.GetTexture and sf.icon:GetTexture()
+    r.icon:SetTexture(tex or 'Interface\\Icons\\INV_Misc_QuestionMark')
+    r:SetChecked(not ns:IsBarHidden(sf))
+    r:Show()
+  end
+  for i = #list + 1, #rows do rows[i]:Hide() end
+  barwin.empty:SetShown(#list == 0)
+  barwin:SetHeight(math.max(140, 44 + #list * 28 + 40))
+end
+
+function ns:ToggleBarList(show)
+  if not barwin then createBarWindow() end
+  if show == nil then show = not barwin:IsShown() end
+  barwin:SetShown(show)
 end
 
 -- Set up Alt + drag once the frame exists.
