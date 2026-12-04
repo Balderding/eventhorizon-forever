@@ -26,7 +26,7 @@ local GetAddOnInfo = compat.GetAddOnInfo
 local LoadAddOn = compat.LoadAddOn
 local DisableAddOn = compat.DisableAddOn
 local GetItemCooldown = function(item) return F.ItemCooldown(item) end
-local GetSpellCooldown = function(spell) return F.SpellCooldown(spell) end
+local GetSpellCooldown = function(spell, cd) return F.SpellCooldown(spell, cd) end
 local GetSpellCharges = function(spell) return F.SpellCharges(spell) end
 local GetSpecialization = function() return F.ActiveTree() end
 local issecretvalue = compat.issecretvalue
@@ -727,7 +727,7 @@ local UnitBuff = compat.UnitBuff
 -- Cast time in seconds (0 when unknown or secret).
 local CastTimeSec = function(spell)
   local ms = select(7, GetSpellInfo(spell))
-  if ms == nil or issecretvalue(ms) then return 0 end
+  if issecretvalue(ms) or ms == nil then return 0 end
   return ms/1000
 end
 
@@ -1221,7 +1221,7 @@ local SpellFrame_OnUpdate = function (self,elapsed)
 end
 
 local SpellFrame_UNIT_SPELLCAST_SENT = function (self, unitid, target, castGuid, spellID)
-  if spellID == nil or issecretvalue(spellID) then return end
+  if issecretvalue(spellID) or spellID == nil then return end
   local spellname = GetSpellInfo(spellID)
   if ((self.cast and not(self.cast[spellname])) or (spellname ~= self.spellname)) or unitid ~= 'player' then return end
   local now = GetTime()
@@ -1229,7 +1229,7 @@ local SpellFrame_UNIT_SPELLCAST_SENT = function (self, unitid, target, castGuid,
 end
 
 local Cast_Start = function (self, unitid, castGUID, spellID)
-  if unitid ~= 'player' or spellID == nil or issecretvalue(spellID) then return end
+  if unitid ~= 'player' or issecretvalue(spellID) or spellID == nil then return end
   local name,_,icon = GetSpellInfo(spellID)
   local unitid, spellname, spellrank = unitid, name, -1
   if not spellname or not(self.cast[spellname]) then return end
@@ -1263,7 +1263,7 @@ end
 
 local Cast_Update = function (self, unitid, castGUID, spellID)
   --debug('UNIT_SPELLCAST_CHANNEL_UPDATE',unitid, spellname, spellrank)
-  if unitid ~= 'player' or spellID == nil or issecretvalue(spellID) then return end
+  if unitid ~= 'player' or issecretvalue(spellID) or spellID == nil then return end
   local name,_,icon = GetSpellInfo(spellID)
   local unitid, spellname, spellrank = unitid, name, -1
   if not spellname or not(self.cast[spellname]) then return end
@@ -1281,7 +1281,7 @@ local Cast_Update = function (self, unitid, castGUID, spellID)
 end
 
 local Cast_Stop = function (self, unitid, castGUID, spellID)
-  if unitid ~= 'player' or spellID == nil or issecretvalue(spellID) then return end
+  if unitid ~= 'player' or issecretvalue(spellID) or spellID == nil then return end
   local name,_,icon = GetSpellInfo(spellID)
   local unitid, spellname, spellrank = unitid, name, -1
 
@@ -1469,6 +1469,7 @@ local SpellFrame_UNIT_AURA = function (self, unitid)
 end
 
 local mainframe_PLAYER_TARGET_CHANGED = function (self)
+  F.ClearUnitKey('target')
   local exists = F.UnitExists('target')
   local dead
   if exists then
@@ -1552,11 +1553,11 @@ local mainframe_CLEU_OtherInterestingSpell = function (self, time, event, hideCa
         local showTimer = false
         local timerAfterCast = bf[i].timerAfterCast
         if timerAfterCast then
-          if type(timerAfterCast[1]) == "number" and timerAfterCast[1] == spellid then
+          if type(timerAfterCast[1]) == "number" and (timerAfterCast[1] == spellid or GetSpellInfo(timerAfterCast[1]) == spellname) then
             showTimer = true
           elseif type(timerAfterCast[1]) == "table" then
             for _, value in pairs(timerAfterCast[1]) do
-              if value == spellid then
+              if value == spellid or GetSpellInfo(value) == spellname then
                 showTimer = true
                 break
               end
@@ -2694,7 +2695,7 @@ function ns:newSpell(config) -- New class config to old class config
   local n = {}
   local c = config
 
-  n.spellID = (type(config.debuff)=="table" and (type(config.debuff[1])=="table" and config.debuff[1][1] or config.debuff[1]) or config.debuff) or (type(config.cast)=="table" and config.cast[1] or config.cast) or (type(config.cooldown)=="table" and config.cooldown[1] or config.cooldown) or (config.recharge) or (type(config.playerbuff)=="table" and (type(config.playerbuff[1])=="table" and config.playerbuff[1][1] or config.playerbuff[1]) or config.playerbuff) or ns.FirstChannelID(config.channel or config.channeled) or EventHorizon.config.gcdSpellID
+  n.spellID = (type(config.debuff)=="table" and (type(config.debuff[1])=="table" and config.debuff[1][1] or config.debuff[1]) or config.debuff) or (type(config.cast)=="table" and config.cast[1] or (type(config.cast)=="number" and config.cast or nil)) or (type(config.cooldown)=="table" and config.cooldown[1] or config.cooldown) or (config.recharge) or (type(config.playerbuff)=="table" and (type(config.playerbuff[1])=="table" and config.playerbuff[1][1] or config.playerbuff[1]) or config.playerbuff) or ns.FirstChannelID(config.channel or config.channeled) or EventHorizon.config.gcdSpellID
 
   n.itemID = c.itemID
   n.slotID = c.slotID
@@ -3152,12 +3153,24 @@ function ns:RegisterPredictions(sf, config)
   for _, id in ipairs(ids) do F.AddToFamily(id) end
 
   local names = type(sf.auraname) == 'table' and sf.auraname or {sf.auraname}
+  -- duration = seconds, or { [auraSpellID] = seconds, default = seconds }
+  local duration, durations = config.duration, nil
+  if type(duration) == 'table' then
+    durations = {}
+    for id, d in pairs(duration) do
+      if type(id) == 'number' then
+        local n = GetSpellInfo(id)
+        if n then durations[n] = d end
+      end
+    end
+    duration = duration.default
+  end
   local casts = {}
   if sf.spellname then casts[sf.spellname] = true end
   if sf.cast then for n in pairs(sf.cast) do casts[n] = true end end
   -- casting a spell applies the aura of the same name (seals, DoTs, shields)
   for _, an in ipairs(names) do
-    F.WatchCast(an, unit, an, kind, config.duration)
+    F.WatchCast(an, unit, an, kind, (durations and durations[an]) or duration, nil, durations)
   end
   -- predictFrom: spell ID(s) whose cast applies this bar's (first) aura
   if config.predictFrom then
@@ -3165,7 +3178,7 @@ function ns:RegisterPredictions(sf, config)
     for _, id in ipairs(collectIDs(config.predictFrom, {})) do
       F.AddToFamily(id)
       local cn = GetSpellInfo(id)
-      if cn and primary then F.WatchCast(cn, unit, primary, kind, config.duration, config.predictAura) end
+      if cn and primary then F.WatchCast(cn, unit, primary, kind, (durations and durations[primary]) or duration, config.predictAura, durations) end
     end
   end
 end
@@ -3188,18 +3201,26 @@ F.OnPredict = function(name, spellID)
     for u in pairs(units) do mainframe:UNIT_AURA(u) end
   end
   for _, sf in pairs(ns.frames.active) do
-    if sf.cooldown and sf.SPELL_UPDATE_COOLDOWN then F.Try(sf.SPELL_UPDATE_COOLDOWN, sf) end
+    if sf.CooldownFunction and sf.SPELL_UPDATE_COOLDOWN then F.Try(sf.SPELL_UPDATE_COOLDOWN, sf) end
   end
   F.Try(mainframe_SPELL_UPDATE_COOLDOWN, mainframe)
+end
+
+F.OnGCD = function()
+  if ns.isReady then mainframe_SPELL_UPDATE_COOLDOWN(mainframe) end
 end
 
 -- Forever: when combat ends, everything is readable again; refresh all bars.
 F.OnCombatEnd = function()
   if not ns.isReady then return end
+  if ns.pendingCheck then
+    ns.pendingCheck = nil
+    ns:CheckTalents()
+  end
   mainframe:UNIT_AURA('player')
   if F.UnitExists('target') then mainframe:UNIT_AURA('target') end
   for _, sf in pairs(ns.frames.active) do
-    if sf.cooldown and sf.SPELL_UPDATE_COOLDOWN then F.Try(sf.SPELL_UPDATE_COOLDOWN, sf) end
+    if sf.CooldownFunction and sf.SPELL_UPDATE_COOLDOWN then F.Try(sf.SPELL_UPDATE_COOLDOWN, sf) end
   end
   F.Try(mainframe_SPELL_UPDATE_COOLDOWN, mainframe)
 end
@@ -3342,7 +3363,7 @@ function ns:Deactivate()
     return
   end
   mainframe:UnregisterAllEvents()
-  mainframe:RegisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
+  compat.RegisterEvent(mainframe, 'ACTIVE_TALENT_GROUP_CHANGED')
 
   mainframe:Hide()
 
@@ -4140,6 +4161,18 @@ frame.PLAYER_ALIVE = function (self)
   self:UnregisterEvent('PLAYER_ALIVE')
 end
 
+-- Learning spells or levelling must bring bars back even when none are shown
+-- (ns:Deactivate unregisters the mainframe events then).
+local frame4 = CreateFrame('Frame')
+frame4:SetScript('OnEvent', function()
+  if ns.isReady and EventHorizonDB and EventHorizonDB.isActive ~= false and ns.checkTalentsSafe then
+    ns.checkTalentsSafe()
+  end
+end)
+for _, e in ipairs({'SPELLS_CHANGED', 'PLAYER_LEVEL_UP', 'LEARNED_SPELL_IN_TAB', 'CHARACTER_POINTS_CHANGED', 'TRAIT_CONFIG_UPDATED'}) do
+  compat.RegisterEvent(frame4, e)
+end
+
 frame.PLAYER_LOGIN = function (self)
   local talents = true
   if talents then
@@ -4166,7 +4199,14 @@ mainframe.UPDATE_SHAPESHIFT_FORM = mainframe_UPDATE_SHAPESHIFT_FORM
 mainframe.SPELL_UPDATE_COOLDOWN = mainframe_SPELL_UPDATE_COOLDOWN
 mainframe.COMBAT_LOG_EVENT_UNFILTERED = mainframe_COMBAT_LOG_EVENT_UNFILTERED
 mainframe.UPDATE_SHAPESHIFT_FORMS = mainframe_UPDATE_SHAPESHIFT_FORM
-local checkTalents = function() ns:CheckTalents() end
+local checkTalents = function()
+  if InCombatLockdown and InCombatLockdown() then
+    ns.pendingCheck = true
+    return
+  end
+  ns:CheckTalents()
+end
+ns.checkTalentsSafe = checkTalents
 mainframe.PLAYER_TALENT_UPDATE = checkTalents
 mainframe.ACTIVE_TALENT_GROUP_CHANGED = checkTalents
 mainframe.TRAIT_CONFIG_UPDATED = checkTalents

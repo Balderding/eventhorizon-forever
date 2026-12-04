@@ -65,7 +65,7 @@ function EventHorizon:InitializeClass()
       {20186, 0},   -- Judgement of Wisdom (40 s)
       {20184, 0},   -- Judgement of Justice (10 s)
     },
-    duration = 40,
+    duration = {default = 40, [20184] = 10},
     predictFrom = 20271,
     predictAura = judgementFromSeal,
     requiredKnown = 20271,

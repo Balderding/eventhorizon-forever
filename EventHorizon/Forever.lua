@@ -117,25 +117,38 @@ function F.CooldownsSecret()
 end
 
 -- A readable value or nil.
+-- (Secret checks always come first: comparing or testing a secret value errors.)
 local function R(v)
-  if v == nil or issecret(v) then return nil end
+  if issecret(v) or v == nil then return nil end
   return v
 end
 F.R = R
 
 -- A readable boolean, or the given default when secret/unknown.
 function F.Bool(v, default)
-  if v == nil then return default end
   if issecret(v) then return default end
+  if v == nil then return default end
   return v and true or false
 end
 
--- Identity of a unit for bookkeeping: its GUID when readable, else the token.
+-- Identity of a unit for bookkeeping: its GUID when readable, else the last
+-- readable GUID of that unit token (kept until the target/focus changes),
+-- else the token itself.
+local lastGUID = {}
 function F.UnitKey(unit)
   if not unit then return nil end
   local ok, guid = pcall(UnitGUID, unit)
-  if ok and guid and not issecret(guid) then return guid end
+  if ok and not issecret(guid) and guid then
+    lastGUID[unit] = guid
+    return guid
+  end
+  if lastGUID[unit] then return lastGUID[unit] end
   return 'unit:' .. unit
+end
+
+-- The unit token now points at another unit: forget its cached GUID.
+function F.ClearUnitKey(unit)
+  lastGUID[unit] = nil
 end
 
 function F.UnitExists(unit)
@@ -154,13 +167,13 @@ end
 -- Spell names (spell data loads lazily on the modern client)
 ------------------------------------------------------------------------
 function F.SpellName(id)
-  if id == nil or issecret(id) then return nil end
+  if issecret(id) or id == nil then return nil end
   if C_Spell and C_Spell.GetSpellName then
     local ok, n = pcall(C_Spell.GetSpellName, id)
-    if ok and n and not issecret(n) then return n end
+    if ok and not issecret(n) and n then return n end
   end
   local n = compat.GetSpellInfo(id)
-  if n and not issecret(n) then return n end
+  if not issecret(n) and n then return n end
   if C_Spell and C_Spell.RequestLoadSpellData and type(id) == 'number' then
     pcall(C_Spell.RequestLoadSpellData, id)
   end
@@ -216,14 +229,21 @@ end
 local function descDuration(id)
   if not (C_Spell and C_Spell.GetSpellDescription) or type(id) ~= 'number' then return nil end
   local ok, d = pcall(C_Spell.GetSpellDescription, id)
-  if not ok or not d or issecret(d) or d == '' then return nil end
-  local n, unit = d:match('[Oo]ver (%d+%.?%d*) (%a+)')
-  if not n then n, unit = d:match('[Ff]or (%d+%.?%d*) (%a+)') end
-  if not n then n, unit = d:match('[Ll]asts (%d+%.?%d*) (%a+)') end
-  if not n then n, unit = d:match('(%d+%.?%d*) (sec)') end
+  if not ok or issecret(d) or not d or d == '' then return nil end
+  local function timeUnit(u)
+    return u and (u:find('^sec') or u:find('^min') or u:find('^hour')) and u or nil
+  end
+  local n, unit
+  for _, pat in ipairs({ '[Oo]ver (%d+%.?%d*) (%a+)', '[Ff]or (%d+%.?%d*) (%a+)', '[Ll]asts (%d+%.?%d*) (%a+)',
+                         '(%d+%.?%d*) (sec)' }) do
+    for a, b in d:gmatch(pat) do
+      if timeUnit(b) then n, unit = a, b break end
+    end
+    if n then break end
+  end
   n = tonumber(n)
   if not n then return nil end
-  if unit and unit:find('^min') then n = n * 60 elseif unit and unit:find('^hour') then n = n * 3600 end
+  if unit:find('^min') then n = n * 60 elseif unit:find('^hour') then n = n * 3600 end
   return n
 end
 
@@ -308,7 +328,8 @@ end
 -- started by casting `castName`.
 -- resolve (optional): function returning the aura name to predict at cast time
 -- (e.g. Judgement applies a different debuff for each seal), or nil for none.
-function F.WatchCast(castName, unit, auraName, kind, duration, resolve)
+-- durations (optional): { [auraName] = seconds } for bars whose auras last differently.
+function F.WatchCast(castName, unit, auraName, kind, duration, resolve, durations)
   if not (castName and auraName and unit) then return end
   family[auraName] = family[auraName] or {}
   family[castName] = family[castName] or {}
@@ -318,10 +339,11 @@ function F.WatchCast(castName, unit, auraName, kind, duration, resolve)
     if w.unit == unit and w.aura == auraName then
       w.duration = w.duration or duration
       w.resolve = w.resolve or resolve
+      w.durations = w.durations or durations
       return
     end
   end
-  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration, resolve = resolve }
+  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration, resolve = resolve, durations = durations }
 end
 
 ------------------------------------------------------------------------
@@ -420,8 +442,12 @@ function F.FillAuras(unit, kind, out)
   local list = readList(unit, filter)
   snap[key] = snap[key] or {}
   local s = snap[key]
+  s.time = now
 
-  if list then
+  -- While auras are restricted, a readable list may still leave out what the
+  -- client hides; then it only adds to what we know and never removes.
+  local restricted = F.AurasSecret()
+  if list and not restricted then
     -- Fully readable: this is the truth. Learn durations and keep a snapshot.
     for _, a in ipairs(list) do
       out[#out + 1] = a
@@ -458,8 +484,8 @@ function F.FillAuras(unit, kind, out)
       merged[#merged + 1] = c; byName[c.name] = c
     end
   end
-  -- Per-ID readable results win over the snapshot.
-  for _, a in ipairs(readWatched(unit, kind)) do
+  -- Readable results (the restricted list, or per-ID lookups) win over the snapshot.
+  for _, a in ipairs(list or readWatched(unit, kind)) do
     local old = byName[a.name]
     if old then
       for k, v in pairs(a) do old[k] = v end
@@ -487,8 +513,19 @@ function F.FillAuras(unit, kind, out)
       end
     end
   end
-  for _, a in ipairs(merged) do out[#out + 1] = a end
+  -- Newest first: a bar with several auras (seals, Judgements) shows the one
+  -- just cast rather than an older entry kept from the snapshot.
+  for _, a in ipairs(merged) do if not a.stale then out[#out + 1] = a end end
+  for _, a in ipairs(merged) do if a.stale then out[#out + 1] = a end end
   return false
+end
+
+-- Drop bookkeeping of units not seen for 10 minutes.
+function F.Purge()
+  local now = GetTime()
+  for key, s in pairs(snap) do
+    if (s.time or 0) < now - 600 then snap[key] = nil; pred[key] = nil end
+  end
 end
 
 -- Forget what we know about a unit (it died, or the target is gone).
@@ -532,11 +569,11 @@ function F.SpellCooldown(spell, configuredCD)
   local name = type(spell) == 'string' and spell or F.SpellName(spell)
   -- Ranks have their own IDs; ask by name so the known rank answers.
   local start, duration, enabled = compat.GetSpellCooldown(name or spell)
-  if start == nil and name then start, duration, enabled = compat.GetSpellCooldown(spell) end
+  if not issecret(start) and start == nil and name then start, duration, enabled = compat.GetSpellCooldown(spell) end
   local key = name or spell
   local now = GetTime()
-  if start ~= nil and not anysecret(start, duration) then
-    if enabled ~= nil and issecret(enabled) then enabled = 1 end
+  if not anysecret(start, duration) and start ~= nil and duration ~= nil then
+    if issecret(enabled) then enabled = 1 end
     if duration and duration > 1.6 then
       learnCD(type(spell) == 'number' and spell or nil, name, duration)
       cdState[key] = { start = start, duration = duration }
@@ -560,7 +597,7 @@ function F.SpellCooldown(spell, configuredCD)
     local ok, dobj = pcall(C_Spell.GetSpellCooldownDuration, spell, true)
     if ok and dobj and dobj.IsZero then
       local ok2, z = pcall(dobj.IsZero, dobj)
-      if ok2 and z ~= nil and not issecret(z) and z and st.start + st.duration > now + 0.5 then
+      if ok2 and not issecret(z) and z == true and st.start + st.duration > now + 0.5 then
         -- it is ready already (reset or reduced)
         st.duration = math.max(0, now - st.start)
       end
@@ -576,8 +613,8 @@ end
 -- GCD: start, duration (readable or predicted)
 function F.GCD(spell)
   local start, duration = compat.GetSpellCooldown(spell)
-  if start ~= nil and not anysecret(start, duration) then
-    if duration and duration > 0 and duration <= 1.6 then
+  if not anysecret(start, duration) and start ~= nil and duration ~= nil then
+    if duration > 0 and duration <= 1.6 then
       learn().gcd = duration
     end
     return start, duration
@@ -588,8 +625,10 @@ end
 
 function F.ItemCooldown(item)
   local start, duration, enabled = compat.GetItemCooldown(item)
-  if start ~= nil and not anysecret(start, duration) then
-    if enabled ~= nil and issecret(enabled) then enabled = 1 end
+  if not anysecret(start, duration) and start ~= nil and duration ~= nil then
+    if issecret(enabled) or enabled == nil then enabled = 1
+    elseif enabled == true then enabled = 1
+    elseif enabled == false then enabled = 0 end
     cdState['item:' .. tostring(item)] = { start = start, duration = duration }
     return start, duration, enabled
   end
@@ -603,7 +642,7 @@ end
 
 function F.SpellCharges(spell)
   local cur, max, start, duration = compat.GetSpellCharges(spell)
-  if cur == nil or anysecret(cur, max, start, duration) then return nil end
+  if anysecret(cur, max, start, duration) or cur == nil or max == nil then return nil end
   return cur, max, start, duration
 end
 
@@ -613,8 +652,8 @@ end
 -- startMS, endMS for the player's cast/channel, readable or predicted.
 function F.CastTimes(func, unit, spellID, isChannel)
   local ok, name, text, tex, startMS, endMS = pcall(func, unit)
-  if ok and startMS and endMS and not anysecret(startMS, endMS) then
-    if isChannel and spellID and not issecret(spellID) then
+  if ok and not anysecret(startMS, endMS) and startMS and endMS then
+    if isChannel and not issecret(spellID) and spellID then
       learn().channel[spellID] = (endMS - startMS) / 1000
     end
     return startMS, endMS
@@ -622,7 +661,7 @@ function F.CastTimes(func, unit, spellID, isChannel)
   local now = GetTime()
   local ct
   if isChannel then
-    ct = spellID and not issecret(spellID) and learn().channel[spellID]
+    ct = not issecret(spellID) and spellID and learn().channel[spellID]
   else
     local _, _, _, _, _, _, castMS = compat.GetSpellInfo(spellID)
     ct = R(castMS) and castMS / 1000
@@ -636,18 +675,38 @@ end
 local ev = CreateFrame('Frame')
 F.frame = ev
 
+-- Does this spell trigger the global cooldown? (unknown -> yes)
+local function triggersGCD(spellID)
+  if not GetSpellBaseCooldown or type(spellID) ~= 'number' then return true end
+  local ok, _, gcdMS = pcall(GetSpellBaseCooldown, spellID)
+  if ok and not issecret(gcdMS) and gcdMS == 0 then return false end
+  return true
+end
+
+local startedCasts = {} -- castGUID -> true for casts that began with UNIT_SPELLCAST_START
+
+local function predictGCD(spellID)
+  local now = GetTime()
+  if gcd.start + gcd.duration < now - 0.05 and triggersGCD(spellID) then
+    gcd.start, gcd.duration = now, learn().gcd or 1.5
+    if F.OnGCD then F.Try(F.OnGCD) end
+  end
+end
+
 local function onSucceeded(unit, castGUID, spellID)
-  if unit ~= 'player' or spellID == nil or issecret(spellID) then return end
+  if unit ~= 'player' or issecret(spellID) or spellID == nil then return end
   local name = F.SpellName(spellID)
   if not name then return end
   local now = GetTime()
   lastCast[name] = now
   lastCastID[name] = spellID
   if family[name] then family[name][spellID] = true end
-  -- GCD prediction for instant casts
-  local L = learn()
-  if gcd.start + gcd.duration < now - 0.05 then
-    gcd.start, gcd.duration = now, L.gcd or 1.5
+  -- GCD prediction for instant casts (hard casts got theirs at cast start)
+  local started = not issecret(castGUID) and castGUID and startedCasts[castGUID]
+  if started then
+    startedCasts[castGUID] = nil
+  else
+    predictGCD(spellID)
   end
   -- Predicted auras
   local list = watch.cast[name]
@@ -661,7 +720,10 @@ local function onSucceeded(unit, castGUID, spellID)
         auraName = ok and r or nil
       end
       if exists and auraName then
-        local d = F.AuraDuration(auraName ~= w.aura and nil or spellID, auraName, w.duration)
+        -- learned-by-cast-ID only when the aura is the spell itself
+        local castKey = (auraName == name) and spellID or nil
+        local configured = (w.durations and w.durations[auraName]) or w.duration
+        local d = F.AuraDuration(castKey, auraName, configured)
         local icon
         if C_Spell and C_Spell.GetSpellTexture then
           local ok, t = pcall(C_Spell.GetSpellTexture, spellID)
@@ -676,11 +738,8 @@ end
 
 local function onStart(unit, castGUID, spellID)
   if unit ~= 'player' then return end
-  local now = GetTime()
-  local L = learn()
-  if gcd.start + gcd.duration < now - 0.05 then
-    gcd.start, gcd.duration = now, L.gcd or 1.5
-  end
+  if not issecret(castGUID) and castGUID then startedCasts[castGUID] = true end
+  predictGCD(not issecret(spellID) and spellID or nil)
 end
 
 ev:SetScript('OnEvent', function(self, event, ...)
@@ -690,8 +749,16 @@ ev:SetScript('OnEvent', function(self, event, ...)
     F.Try(onStart, ...)
   elseif event == 'SPELLS_CHANGED' or event == 'PLAYER_ENTERING_WORLD' then
     F.Try(F.ScanSpellbook)
+  elseif event == 'PLAYER_TARGET_CHANGED' then
+    F.ClearUnitKey('target')
+  elseif event == 'PLAYER_FOCUS_CHANGED' then
+    F.ClearUnitKey('focus')
+  elseif event == 'UPDATE_MOUSEOVER_UNIT' then
+    F.ClearUnitKey('mouseover')
   elseif event == 'PLAYER_REGEN_ENABLED' then
     F.Log('combat end')
+    F.Try(F.Purge)
+    wipe(startedCasts)
     if F.OnCombatEnd then F.Try(F.OnCombatEnd) end
   elseif event == 'PLAYER_REGEN_DISABLED' then
     F.Log('combat start; auras secret:', F.AurasSecret(), 'cooldowns secret:', F.CooldownsSecret())
@@ -706,7 +773,8 @@ else
   pcall(ev.RegisterEvent, ev, 'UNIT_SPELLCAST_START')
   pcall(ev.RegisterEvent, ev, 'UNIT_SPELLCAST_CHANNEL_START')
 end
-for _, e in ipairs({ 'SPELLS_CHANGED', 'PLAYER_ENTERING_WORLD', 'PLAYER_REGEN_ENABLED', 'PLAYER_REGEN_DISABLED' }) do
+for _, e in ipairs({ 'SPELLS_CHANGED', 'PLAYER_ENTERING_WORLD', 'PLAYER_REGEN_ENABLED', 'PLAYER_REGEN_DISABLED',
+                     'PLAYER_TARGET_CHANGED', 'PLAYER_FOCUS_CHANGED', 'UPDATE_MOUSEOVER_UNIT' }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 
@@ -766,10 +834,10 @@ function F.IsKnown(id)
   local api = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
   if not api then return false end
   local ok, v = pcall(api, id)
-  if ok and v ~= nil and not issecret(v) and v then return true end
+  if ok and not issecret(v) and v then return true end
   if IsPlayerSpell and api ~= IsPlayerSpell then
     ok, v = pcall(IsPlayerSpell, id)
-    if ok and v ~= nil and not issecret(v) and v then return true end
+    if ok and not issecret(v) and v then return true end
   end
   return false
 end
