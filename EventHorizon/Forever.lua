@@ -684,13 +684,67 @@ local function triggersGCD(spellID)
 end
 
 local startedCasts = {} -- castGUID -> true for casts that began with UNIT_SPELLCAST_START
+local sentCasts = {}    -- castGUID -> true when UNIT_SPELLCAST_SENT already started the GCD
 
-local function predictGCD(spellID)
+-- Spell queue window in seconds (the game sends a queued spell up to this
+-- long before the GCD ends; the server starts it when the GCD ends).
+function F.QueueWindow()
+  local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+  local ok, raw = pcall(get, 'SpellQueueWindow')
+  local v = ok and tonumber(R(raw))
+  return (v or 400) / 1000
+end
+
+-- World latency in seconds (round trip), 0 if unknown.
+function F.Latency()
+  if not GetNetStats then return 0 end
+  local ok, _, _, home, world = pcall(GetNetStats)
+  if not ok then return 0 end
+  local ms = R(world) or R(home) or 0
+  return ms / 1000
+end
+
+-- Predict the GCD. fromSent: the key was just pressed (UNIT_SPELLCAST_SENT),
+-- which is when the game really starts the GCD, so lag does not delay it.
+local function predictGCD(spellID, fromSent, castGUID)
+  if not triggersGCD(spellID) then return false end
   local now = GetTime()
-  if gcd.start + gcd.duration < now - 0.05 and triggersGCD(spellID) then
-    gcd.start, gcd.duration = now, learn().gcd or 1.5
+  local prevEnd = gcd.start + gcd.duration
+  local start
+  if prevEnd < now - 0.05 then
+    start = now
+  elseif fromSent and prevEnd - now <= F.QueueWindow() + 0.05 then
+    start = prevEnd -- queued: it starts when the current GCD ends
+  else
+    return false
+  end
+  gcd.prev = { start = gcd.start, duration = gcd.duration }
+  gcd.start, gcd.duration = start, learn().gcd or 1.5
+  gcd.guid = castGUID
+  if F.OnGCD then F.Try(F.OnGCD) end
+  return true
+end
+
+-- The player's current cast or channel end (seconds), for the lag zone.
+F.castEnd = nil
+
+local function onSent(unit, target, castGUID, spellID)
+  if unit ~= 'player' or issecret(spellID) or spellID == nil then return end
+  local guid = not issecret(castGUID) and castGUID or nil
+  local started = predictGCD(spellID, true, guid)
+  if guid and started then sentCasts[guid] = true end
+end
+
+-- A cast that failed before it began: take back the GCD it predicted.
+local function onFailed(unit, castGUID)
+  if unit ~= 'player' or issecret(castGUID) or castGUID == nil then return end
+  if sentCasts[castGUID] and gcd.guid == castGUID and not startedCasts[castGUID] then
+    local p = gcd.prev
+    gcd.start, gcd.duration = p and p.start or 0, p and p.duration or 0
+    gcd.guid = nil
     if F.OnGCD then F.Try(F.OnGCD) end
   end
+  sentCasts[castGUID] = nil
 end
 
 local function onSucceeded(unit, castGUID, spellID)
@@ -702,12 +756,13 @@ local function onSucceeded(unit, castGUID, spellID)
   lastCastID[name] = spellID
   if family[name] then family[name][spellID] = true end
   -- GCD prediction for instant casts (hard casts got theirs at cast start)
-  local started = not issecret(castGUID) and castGUID and startedCasts[castGUID]
-  if started then
-    startedCasts[castGUID] = nil
-  else
-    predictGCD(spellID)
+  local guid = not issecret(castGUID) and castGUID or nil
+  local started = guid and (startedCasts[guid] or sentCasts[guid])
+  if guid then
+    startedCasts[guid] = nil
+    sentCasts[guid] = nil
   end
+  if not started then predictGCD(spellID) end
   -- Predicted auras
   local list = watch.cast[name]
   if list then
@@ -736,17 +791,50 @@ local function onSucceeded(unit, castGUID, spellID)
   if F.OnPredict then F.OnPredict(name, spellID) end
 end
 
-local function onStart(unit, castGUID, spellID)
+local function onStart(unit, castGUID, spellID, isChannel)
   if unit ~= 'player' then return end
-  if not issecret(castGUID) and castGUID then startedCasts[castGUID] = true end
-  predictGCD(not issecret(spellID) and spellID or nil)
+  local guid = not issecret(castGUID) and castGUID or nil
+  if not (guid and sentCasts[guid]) then
+    predictGCD(not issecret(spellID) and spellID or nil, false, guid)
+  end
+  if guid then startedCasts[guid] = true end
+  local id = not issecret(spellID) and spellID or nil
+  if id then
+    local func = isChannel and UnitChannelInfo or UnitCastingInfo
+    local _, endMS = F.CastTimes(func, 'player', id, isChannel)
+    F.castEnd = endMS and endMS / 1000 or nil
+    F.castGUID = guid
+  end
+end
+
+-- Only the cast in progress ends it (a failed second spell pressed mid-cast does not).
+local function onStop(unit, castGUID)
+  if unit ~= 'player' then return end
+  local guid = not issecret(castGUID) and castGUID or nil
+  if guid and F.castGUID and guid ~= F.castGUID then return end
+  F.castEnd, F.castGUID = nil, nil
 end
 
 ev:SetScript('OnEvent', function(self, event, ...)
   if event == 'UNIT_SPELLCAST_SUCCEEDED' then
     F.Try(onSucceeded, ...)
-  elseif event == 'UNIT_SPELLCAST_START' or event == 'UNIT_SPELLCAST_CHANNEL_START' then
+  elseif event == 'UNIT_SPELLCAST_START' then
     F.Try(onStart, ...)
+  elseif event == 'UNIT_SPELLCAST_CHANNEL_START' then
+    local unit, castGUID, spellID = ...
+    F.Try(onStart, unit, castGUID, spellID, true)
+  elseif event == 'UNIT_SPELLCAST_SENT' then
+    F.Try(onSent, ...)
+  elseif event == 'UNIT_SPELLCAST_FAILED' or event == 'UNIT_SPELLCAST_FAILED_QUIET' then
+    F.Try(onFailed, ...)
+    F.Try(onStop, ...)
+  elseif event == 'UNIT_SPELLCAST_STOP' or event == 'UNIT_SPELLCAST_CHANNEL_STOP' or event == 'UNIT_SPELLCAST_INTERRUPTED' then
+    F.Try(onStop, ...)
+  elseif event == 'UNIT_SPELLCAST_DELAYED' or event == 'UNIT_SPELLCAST_CHANNEL_UPDATE' then
+    local unit, castGUID, spellID = ...
+    if unit == 'player' and F.castEnd then
+      F.Try(onStart, unit, castGUID, spellID, event == 'UNIT_SPELLCAST_CHANNEL_UPDATE')
+    end
   elseif event == 'SPELLS_CHANGED' or event == 'PLAYER_ENTERING_WORLD' then
     F.Try(F.ScanSpellbook)
   elseif event == 'PLAYER_TARGET_CHANGED' then
@@ -759,6 +847,7 @@ ev:SetScript('OnEvent', function(self, event, ...)
     F.Log('combat end')
     F.Try(F.Purge)
     wipe(startedCasts)
+    wipe(sentCasts)
     if F.OnCombatEnd then F.Try(F.OnCombatEnd) end
   elseif event == 'PLAYER_REGEN_DISABLED' then
     F.Log('combat start; auras secret:', F.AurasSecret(), 'cooldowns secret:', F.CooldownsSecret())
@@ -768,6 +857,11 @@ if ev.RegisterUnitEvent then
   pcall(ev.RegisterUnitEvent, ev, 'UNIT_SPELLCAST_SUCCEEDED', 'player')
   pcall(ev.RegisterUnitEvent, ev, 'UNIT_SPELLCAST_START', 'player')
   pcall(ev.RegisterUnitEvent, ev, 'UNIT_SPELLCAST_CHANNEL_START', 'player')
+  for _, e in ipairs({ 'UNIT_SPELLCAST_SENT', 'UNIT_SPELLCAST_FAILED', 'UNIT_SPELLCAST_FAILED_QUIET',
+      'UNIT_SPELLCAST_STOP', 'UNIT_SPELLCAST_CHANNEL_STOP', 'UNIT_SPELLCAST_INTERRUPTED',
+      'UNIT_SPELLCAST_DELAYED', 'UNIT_SPELLCAST_CHANNEL_UPDATE' }) do
+    pcall(ev.RegisterUnitEvent, ev, e, 'player')
+  end
 else
   pcall(ev.RegisterEvent, ev, 'UNIT_SPELLCAST_SUCCEEDED')
   pcall(ev.RegisterEvent, ev, 'UNIT_SPELLCAST_START')

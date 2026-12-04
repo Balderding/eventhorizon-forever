@@ -29,6 +29,7 @@ The settings window is also under Options > AddOns > EventHorizon.
 - **Move:** hold **Alt** and drag the frame with the left mouse button. It snaps to the screen centre lines, the screen edges and other UI frames, and shows guide lines while you drag. Hold **Shift** while dragging to place it without snapping.
 - **Size:** bar width, bar height, spacing, scale, seconds shown before and after "now", a fixed total height, and background opacity.
 - **Choose bars:** tick the bars you want to see. Bars appear once your character knows the spell.
+- **Lag zone:** a shaded strip just before the end of your cast and of the GCD, as wide as your ping (or the spell queue window). Press your next spell inside it and it goes out on time. In combat the GCD is predicted from the moment you press the key, so lag does not delay it.
 - **Idle fade:** a bar with nothing going on fades out after 3 seconds. It can keep its place or let the other bars close the gap. When every bar is idle, the whole frame fades too. Hold **Alt** to see everything.
 
 ## How it works on WoW Forever

@@ -36,6 +36,7 @@ local function captureDefaults()
     fadeFrame = true,    -- fade the whole frame when every bar is idle
     idleAlpha = 0,       -- opacity of the whole frame when idle
     snap = true,         -- snap to the screen centre and other frames while dragging
+    lagZone = 'ping',    -- shaded zone before the end of casts and the GCD: 'off', 'ping' or 'queue'
   }
 end
 
@@ -568,6 +569,21 @@ local function createWindow()
   ff:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 32
   local ia = Slider(win, 'Whole frame opacity when idle', 'idleAlpha', 0, 1, 0.05)
   ia:SetPoint('TOPLEFT', rx, ry); ry = ry - 52
+  ry = ry - 4
+  local lagTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+  lagTitle:SetPoint('TOPLEFT', rx, ry)
+  lagTitle:SetText('Lag zone (end of cast and GCD)')
+  ry = ry - 24
+  local lagModes = { off = 'Off', ping = 'As wide as your ping', queue = 'As wide as the spell queue window' }
+  for _, m in ipairs({ 'off', 'ping', 'queue' }) do
+    local cb = Check(win, lagModes[m], function() return get('lagZone') == m end, function()
+      db().lagZone = m
+      ns:RefreshOptions()
+    end)
+    cb:SetPoint('TOPLEFT', rx - 4, ry)
+    ry = ry - 26
+  end
+  ry = ry - 8
   local altHint = win:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
   altHint:SetPoint('TOPLEFT', rx, ry)
   altHint:SetText('Hold Alt to see everything while it is faded.')
@@ -838,6 +854,61 @@ local function fadeStep(dt)
   if get('fadeFrame') and not force and not anyRecent then target = get('idleAlpha') end
   mf:SetAlpha(approach(mf:GetAlpha(), target, step))
 end
+
+------------------------------------------------------------------------
+-- Lag zone: a shaded strip just before the end of your cast and of the GCD,
+-- as wide as your ping (or the spell queue window). Pressing the next spell
+-- inside it is safe: it goes out in time and is not lost.
+------------------------------------------------------------------------
+local zones
+local function zoneTexture()
+  local t = ns.mainframe:CreateTexture(nil, 'OVERLAY', nil, 6)
+  t:SetColorTexture(1, 0.82, 0, 0.28)
+  t:Hide()
+  return t
+end
+
+local function placeZone(tex, finish, width, now, mf)
+  if not finish or finish <= now then tex:Hide() return end
+  local vars, c = ns.vars, ns.config
+  local span = vars.future - vars.past
+  local iconw = c.hideIcons and 0 or c.height
+  local left = iconw
+  local right = iconw + vars.barwidth
+  local function x(t) return vars.nowleft + (t - now) / span * vars.barwidth end
+  local x1 = math.max(left, x(math.max(now, finish - width)))
+  local x2 = math.min(right, x(finish))
+  if x2 - x1 < 1 then tex:Hide() return end
+  tex:ClearAllPoints()
+  tex:SetPoint('TOPLEFT', mf, 'TOPLEFT', x1, 0)
+  tex:SetPoint('BOTTOMLEFT', mf, 'BOTTOMLEFT', x1, 0)
+  tex:SetWidth(x2 - x1)
+  tex:Show()
+end
+
+local function lagStep()
+  local mf = ns.mainframe
+  if not (ns.isReady and mf and ns.vars and ns.vars.barwidth) then return end
+  local mode = get('lagZone')
+  if not zones then zones = { cast = zoneTexture(), gcd = zoneTexture() } end
+  if mode == 'off' or not mf:IsShown() then
+    zones.cast:Hide(); zones.gcd:Hide()
+    return
+  end
+  local width = mode == 'queue' and F.QueueWindow() or F.Latency()
+  if width <= 0 then width = 0.1 end
+  local now = GetTime()
+  placeZone(zones.cast, F.castEnd, width, now, mf)
+  local gs, gd
+  if ns.config.gcdSpellID then gs, gd = F.GCD(ns.config.gcdSpellID) end
+  local gend = (gs and gd and gd > 0) and gs + gd or nil
+  -- No separate GCD zone when the cast ends at the same moment.
+  if gend and F.castEnd and math.abs(gend - F.castEnd) < 0.05 then gend = nil end
+  placeZone(zones.gcd, gend, width, now, mf)
+end
+
+local lagFrame = CreateFrame('Frame')
+lagFrame:SetScript('OnUpdate', function() F.Try(lagStep) end)
 
 local fader = CreateFrame('Frame')
 local acc = 0
