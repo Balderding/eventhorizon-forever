@@ -2500,6 +2500,20 @@ function ns:CheckRequirements()
   ns:ModuleEvent('CheckTalents')
 end
 
+-- A stance/form in a config is either the index on the stance bar (1..10) or,
+-- better, the spell ID of the form (any rank/variant with the same name): the
+-- index depends on which forms the character has learned.
+local StanceIs = function(want, current)
+  if type(want) ~= 'number' then return false end
+  if want <= 10 then return want == current end
+  if not current or current == 0 or not GetShapeshiftFormInfo then return false end
+  local ok, _, _, _, sid = pcall(GetShapeshiftFormInfo, current)
+  if not ok or sid == nil or issecretvalue(sid) then return false end
+  if sid == want then return true end
+  local a, b = GetSpellInfo(sid), GetSpellInfo(want)
+  return a ~= nil and a == b
+end
+
 local mainframe_UPDATE_SHAPESHIFT_FORM = function (self)
   local stance = GetShapeshiftForm()
   -- On PLAYER_LOGIN, GetShapeshiftForm() sometimes returns a bogus value (2 on a priest with 1 form). Ignored for Warlocks and cached information.
@@ -2518,15 +2532,15 @@ local mainframe_UPDATE_SHAPESHIFT_FORM = function (self)
       if type(spellframe.stance) == 'table' then
         shown = false
         for i in ipairs(spellframe.stance) do
-          if spellframe.stance[i] == stance then
+          if StanceIs(spellframe.stance[i], stance) then
             shown = true
           end
         end
       elseif spellframe.stance == true then
         shown = true
-      elseif spellframe.stance == stance and not shown then
+      elseif StanceIs(spellframe.stance, stance) and not shown then
         shown = true
-      elseif spellframe.stance and spellframe.stance ~= stance and shown then
+      elseif spellframe.stance and not StanceIs(spellframe.stance, stance) and shown then
         shown = false
       end
     end
@@ -2535,11 +2549,11 @@ local mainframe_UPDATE_SHAPESHIFT_FORM = function (self)
       shown = true
       if spellframe.notstance and type(spellframe.notstance) == 'table' then
         for i in ipairs(spellframe.notstance) do
-          if spellframe.notstance[i] == stance then
+          if StanceIs(spellframe.notstance[i], stance) then
             shown = false
           end
         end
-      elseif spellframe.notstance == stance then
+      elseif StanceIs(spellframe.notstance, stance) then
         shown = false
       end
     end
@@ -2667,11 +2681,20 @@ function ns:NewSpell(config)
   table.insert(self.frames.config, config)
 end
 
+-- First spell ID of a channel config (true | id | {{id, ticks}, ...} | {id, ticks}).
+function ns.FirstChannelID(c)
+  if type(c) == 'number' then return c end
+  if type(c) == 'table' then
+    if type(c[1]) == 'table' then return c[1][1] end
+    if type(c[1]) == 'number' then return c[1] end
+  end
+end
+
 function ns:newSpell(config) -- New class config to old class config
   local n = {}
   local c = config
 
-  n.spellID = (type(config.debuff)=="table" and (type(config.debuff[1])=="table" and config.debuff[1][1] or config.debuff[1]) or config.debuff) or (type(config.cast)=="table" and config.cast[1] or config.cast) or (type(config.cooldown)=="table" and config.cooldown[1] or config.cooldown) or (config.recharge) or (type(config.playerbuff)=="table" and (type(config.playerbuff[1])=="table" and config.playerbuff[1][1] or config.playerbuff[1]) or config.playerbuff) or EventHorizon.config.gcdSpellID
+  n.spellID = (type(config.debuff)=="table" and (type(config.debuff[1])=="table" and config.debuff[1][1] or config.debuff[1]) or config.debuff) or (type(config.cast)=="table" and config.cast[1] or config.cast) or (type(config.cooldown)=="table" and config.cooldown[1] or config.cooldown) or (config.recharge) or (type(config.playerbuff)=="table" and (type(config.playerbuff[1])=="table" and config.playerbuff[1][1] or config.playerbuff[1]) or config.playerbuff) or ns.FirstChannelID(config.channel or config.channeled) or EventHorizon.config.gcdSpellID
 
   n.itemID = c.itemID
   n.slotID = c.slotID
@@ -2768,6 +2791,7 @@ function ns:newSpell(config) -- New class config to old class config
   n.cd = c.cd
   n.requiredKnown = c.requiredKnown
   n.predictFrom = c.predictFrom
+  n.predictAura = c.predictAura
 
   n.totem = c.totem
 
@@ -3131,8 +3155,9 @@ function ns:RegisterPredictions(sf, config)
   local casts = {}
   if sf.spellname then casts[sf.spellname] = true end
   if sf.cast then for n in pairs(sf.cast) do casts[n] = true end end
+  -- casting a spell applies the aura of the same name (seals, DoTs, shields)
   for _, an in ipairs(names) do
-    if casts[an] then F.WatchCast(an, unit, an, kind, config.duration) end
+    F.WatchCast(an, unit, an, kind, config.duration)
   end
   -- predictFrom: spell ID(s) whose cast applies this bar's (first) aura
   if config.predictFrom then
@@ -3140,7 +3165,7 @@ function ns:RegisterPredictions(sf, config)
     for _, id in ipairs(collectIDs(config.predictFrom, {})) do
       F.AddToFamily(id)
       local cn = GetSpellInfo(id)
-      if cn and primary then F.WatchCast(cn, unit, primary, kind, config.duration) end
+      if cn and primary then F.WatchCast(cn, unit, primary, kind, config.duration, config.predictAura) end
     end
   end
 end

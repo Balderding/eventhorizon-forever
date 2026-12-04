@@ -1,387 +1,88 @@
--- Preliminary bars for BM, MM and SV hunter. 
--- Needs clean-up: double check required level and required talents on all spells. Some artifact remnants [titanstrike].
--- Unaccounted for: Survival talents Steel Trap, Murder of Crows, Flanking Strike, Chakrams, Mongoose Bite, Butchery.
--- Otherwise functional for all three but more or less basic. 
-
+-- EventHorizon: Hunter, for World of Warcraft: Forever (Interface 16001).
+-- One rank-1 ID per spell; the addon matches auras and casts by name and hides a bar
+-- until the character knows the spell. duration/cd are max-rank tooltip fallbacks.
 function EventHorizon:InitializeClass()
-  self.config.gcdSpellID = 982 -- Revive Pet
-  self.config.past = -1.5 -- Number of seconds to show in the past. Default = -3
-  self.config.future = 12 -- Number of seconds to show in the future. Default = 12
+  -- Serpent Sting (rank 1): baseline sting with no cooldown (Auto Shot is off the GCD).
+  self.config.gcdSpellID = 1978
 
-  -- Beastmaster Bars
-  
-        -- Barbed Shot
+  -- Serpent Sting: the hunter's DoT (15 s, ticks every 3 s).
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 10,
-    playerbuff = {272790, 1.6 },
-    recharge = 217200,
-    auraunit = 'pet',
-    refreshable = true,
-    barcolors = {
-      cooldown  = {255/255, 003/255, 062/255, 0.5},
-      playerbuff  = {171/255, 191/255, 181/255, 0.5}
-    }
+    debuff = {1978, 3},
+    duration = 15,
   })
-  
-    -- Murder of Crows
+
+  -- Arcane Shot + Summon Hawk (Beast Mastery): one shared 6 s cooldown.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 12,
-    debuff = 131894,
-    cooldown = 131894,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {029/255, 041/255, 081/255, 0.6}
-    }
+    cooldown = {3044, 1293241},
+    cd = 6,
   })
-  
-    -- Aspect of the Wild
+
+  -- Aimed Shot (2 s cast) + Multi-Shot: one shared 6 s cooldown.
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 26,
-    playerbuff = 193530,
-    cooldown = 193530,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {000/255, 141/255, 003/255, 0.7}
-    }
+    cast = 19434,
+    cooldown = {19434, 2643},
+    cd = 6,
   })
-  
-    -- Bestial Wrath
+
+  -- Sniper Shot (Marksmanship 30-point shot): 4 s cast, 15 s cooldown.
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 40,
-    playerbuff = 19574,
+    cast = 1310687,
+    cooldown = 1310687,
+    cd = 15,
+  })
+
+  -- Hunter's Mark: 2 min mark kept on the target.
+  self:newSpell({
+    debuff = 1130,
+    duration = 120,
+  })
+
+  -- Bestial Wrath (Beast Mastery): pet rage, 2 min cooldown.
+  self:newSpell({
     cooldown = 19574,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {171/255, 000/255, 040/255, 0.7}
-    }
+    cd = 120,
   })
 
-  -- Kill Command
+  -- Rapid Fire: 15 s attack-speed buff, 5 min cooldown at half height.
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 10,
-    cooldown = 34026,
-    barcolors = {
-      cooldown  = {232/255, 171/255, 131/255, 0.5},
-    }
-  })
-  
-    -- Chimaera Shot
-  self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 6,
-    cooldown = 53209,
-    barcolors = {
-      cooldown  = {141/255, 000/255, 242/255, 0.5},
-    }
+    playerbuff = 3045,
+    duration = 15,
+    cooldown = 3045,
+    cd = 300,
+    smallCooldown = true,
   })
 
-  -- Dire Beast
+  -- Fire traps (Immolation Trap, Explosive Trap): 30 s cooldown.
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 12,
-    requiredTalent = 3,
-    playerbuff = 217200,
-    cooldown = 120679,
-    auraunit = 'pet',
-    refreshable = true,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {255/255, 003/255, 062/255, 0.5}
-    }
+    cooldown = {13795, 13813},
+    cd = 30,
   })
 
-  -- Multishot with Titanstrike CD at half height
+  -- Raptor Strike (melee, 6 s cooldown) with the Wing Clip slow (10 s) on the target.
   self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 16,
-    playerbuff = 115939,
-	smallCooldown = true,
-    auraunit = 'pet',
-    barcolors = {
-      cooldown  = {202/255, 161/255, 055/255, 0.5},
-      playerbuff  = {136/255, 045/255, 023/255, 0.7}
-    }
+    debuff = 2974,
+    duration = 10,
+    cooldown = 2973,
+    cd = 6,
   })
 
-  -- Barrage
+  -- Mongoose Bite + Counterattack (Survival): reactive melee strikes, 5 s cooldowns.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 17,
-    playerbuff = {8936,2},
-    cooldown = 120360,
-    channel = 120360,
-    barcolors = {
-      casting    = {027/255, 147/255, 228/255, 1.0},
-      cooldown  = {171/255, 191/255, 181/255, 0.5}
-    }
+    cooldown = {1495, 19306},
+    cd = 5,
   })
 
-  -- Stampede
+  -- Lacerating Strikes (Survival talent): 21 s bleed from Mongoose Bite.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 18,
-    cooldown = 201430,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-    }
-  })
-  
-  -- Spitting Cobra
-  self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 21,
-    playerbuff = 194407,
-    cooldown = 194407,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {212/255, 020/255, 141/255, 0.6}
-    }
+    debuff = 1310536,
+    duration = 21,
+    predictFrom = 1495,
+    requiredKnown = 1310533,
   })
 
-
-  --Marksmanship Bars
-  
-      -- Murder of Crows
+  -- Strider Kick (Survival): melee kick, 8 s cooldown.
   self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 3,
-    debuff = 131894,
-    cooldown = 131894,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {029/255, 041/255, 081/255, 0.6}
-    }
+    cooldown = 1317257,
+    cd = 8,
   })
-  
-            -- Aimed Shot
-  self:newSpell({
-    requiredTree = 2,
-    requiredLevel = 10,
-	   playerbuff = 194594,
-    recharge = 19434,
-	cast = 19434,
-    barcolors = {
-      casting  = {255/255, 003/255, 062/255, 0.5},
-      cooldown  = {171/255, 191/255, 181/255, 0.5}
-    }
-  })
-  
-      -- Rapid Fire
-  self:newSpell({
-    requiredTree = 2,
-    playerbuff = {257044,0.24},
-    cooldown = 257044,
-    channel = 257044,
-    barcolors = {
-      casting    = {027/255, 147/255, 228/255, 1.0},
-      cooldown  = {171/255, 191/255, 181/255, 0.5}
-    }
-  })
-  
-    -- Precise Shots
-  self:newSpell({
-    requiredTree = 2,
-    playerbuff = {260242, 1.6 },
-    barcolors = {
-      playerbuff  = {212/255, 020/255, 141/255, 0.6}
-    }
-  })
-
-  -- Steady Focus with Steady Shot CD
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 10,
-    playerbuff = {193533, 1.6 },
-	cast = 56641,
-    barcolors = {
-	  casting  = {171/255, 191/255, 181/255, 0.7},
-      playerbuff  = {240/255, 225/255, 048/255, 0.6}
-    }
-  })
-  
-    -- Steady Focus with Lethal Shots
-  self:newSpell({
-    requiredTree = 2,
-	requiredTalent = 16,
-	cast = 56641,
-	playerbuff = 260395,
-    barcolors = {
-	  casting  = {240/255, 225/255, 048/255, 0.6},
-	  playerbuff  = {136/255, 045/255, 023/255, 0.7}
-    }
-  })
-  
-      -- Steady Focus
-  self:newSpell({
-    requiredTree = 2,
-	requiredTalent = {17, 18},
-	cast = 56641,
-    barcolors = {
-	  casting  = {240/255, 225/255, 048/255, 0.6}
-    }
-  })
-
-  -- Barrage
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 17,
-    playerbuff = {8936,2},
-    cooldown = 120360,
-    channel = 120360,
-    barcolors = {
-      casting    = {027/255, 147/255, 228/255, 1.0},
-      cooldown  = {171/255, 191/255, 181/255, 0.5}
-    }
-  })
-
---[[
-  -- Explosive Shot
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 10,
-    cooldown = 212431,
-    barcolors = {
-      cooldown  = {255/255, 168/255, 018/255, 0.5},
-    }
-  })
---]]
-
---[[ included as a half height CD under Hunter's mark above, that was Windburst but I put that on it's onw bar now.
-  -- Sentinel
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 11,
-    cooldown = 206817,
-    debuff = {185987, 6},
-    icon = 206817,
-    barcolors = {
-      cooldown  = {250/255, 245/255, 220/255, 0.5},
-      debuffmine  = {054/255, 059/255, 143/255, 0.7}
-    }
-  })
-]]--
-
-  -- Trueshot
-  self:newSpell({
-    requiredTree = 2,
-    requiredLevel = 40,
-    cooldown = 193526,
-    playerbuff = 193526,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {191/255, 242/255, 232/255, 0.7}
-    }
-  })
-
-  
- -- Survival Bars
-
-  -- Serpent Sting
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 20,
-    cooldown = 259491,
-    debuff = {259491, 1.6},
-	refreshable = true,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {000/255, 141/255, 003/255, 0.7}
-    },
-  })
-  
-      -- Kill Command
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 10,
-    cooldown = 259489,
-	recharge = 259489,
-    barcolors = {
-      cooldown  = {232/255, 171/255, 131/255, 0.5},
-	  recharge  = {171/255, 191/255, 181/255, 0.6}
-    },
-  })
-  
-    -- Wildfire Bomb
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 20,
-    cooldown = 259495,
-    debuff = 259495,
-	recharge = 259495,
-	refreshable = true,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {212/255, 020/255, 141/255, 0.6},
-	   recharge  = {171/255, 191/255, 181/255, 0.6}
-    },
-  })
-  
-    -- Coordinated Assault
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 40,
-    playerbuff = 266779,
-    cooldown = 266779,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {090/255, 080/255, 090/255, 0.8}
-    },
-  })
-
-  -- Aspect of the Eagle
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 40,
-    playerbuff = 186289,
-    cooldown = 186289,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      playerbuff  = {090/255, 080/255, 090/255, 0.8}
-    },
-  })
-  
-        -- Carve
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 10,
-    cooldown = 187708,
-    barcolors = {
-      cooldown  = {232/255, 171/255, 131/255, 0.5},
-    },
-  })
-
-  --Utility traps are hidden by default, you can choose to enable them by removing the comment brackets
---[[
-  -- Tar Trap
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 36,
-    requiredTalentUnselected = 10,
-    debuff = 135299,
-    cooldown = 187698,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {080/255, 111/255, 070/255, 0.6}
-    }
-  })
-
-  -- Freezing Trap
-  self:newSpell({
-    requiredTree = 3,
-    requiredLevel = 18,
-    requiredTalentUnselected = 12,
-    debuff = 3355,
-    cooldown = 187650,
-    barcolors = {
-      cooldown  = {171/255, 191/255, 181/255, 0.5},
-      debuffmine  = {101/255, 050/255, 232/255, 0.6}
-    }
-  })
---]]
-
 end

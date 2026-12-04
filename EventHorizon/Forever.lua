@@ -306,16 +306,22 @@ end
 
 -- A bar that shows aura `auraName` on `unit` (kind 'buff' or 'debuff') can be
 -- started by casting `castName`.
-function F.WatchCast(castName, unit, auraName, kind, duration)
+-- resolve (optional): function returning the aura name to predict at cast time
+-- (e.g. Judgement applies a different debuff for each seal), or nil for none.
+function F.WatchCast(castName, unit, auraName, kind, duration, resolve)
   if not (castName and auraName and unit) then return end
   family[auraName] = family[auraName] or {}
   family[castName] = family[castName] or {}
   local list = watch.cast[castName]
   if not list then list = {}; watch.cast[castName] = list end
   for _, w in ipairs(list) do
-    if w.unit == unit and w.aura == auraName then w.duration = w.duration or duration; return end
+    if w.unit == unit and w.aura == auraName then
+      w.duration = w.duration or duration
+      w.resolve = w.resolve or resolve
+      return
+    end
   end
-  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration }
+  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration, resolve = resolve }
 end
 
 ------------------------------------------------------------------------
@@ -523,8 +529,10 @@ local gcd = { start = 0, duration = 0 }
 -- start, duration, enabled(1/0) with readable numbers, or nil when nothing is known.
 function F.SpellCooldown(spell, configuredCD)
   if spell == nil then return end
-  local start, duration, enabled = compat.GetSpellCooldown(spell)
   local name = type(spell) == 'string' and spell or F.SpellName(spell)
+  -- Ranks have their own IDs; ask by name so the known rank answers.
+  local start, duration, enabled = compat.GetSpellCooldown(name or spell)
+  if start == nil and name then start, duration, enabled = compat.GetSpellCooldown(spell) end
   local key = name or spell
   local now = GetTime()
   if start ~= nil and not anysecret(start, duration) then
@@ -647,14 +655,19 @@ local function onSucceeded(unit, castGUID, spellID)
     for _, w in ipairs(list) do
       local unitToken = w.unit
       local exists = unitToken == 'player' or F.UnitExists(unitToken)
-      if exists then
-        local d = F.AuraDuration(spellID, w.aura, w.duration)
+      local auraName = w.aura
+      if w.resolve then
+        local ok, r = pcall(w.resolve, name, spellID)
+        auraName = ok and r or nil
+      end
+      if exists and auraName then
+        local d = F.AuraDuration(auraName ~= w.aura and nil or spellID, auraName, w.duration)
         local icon
         if C_Spell and C_Spell.GetSpellTexture then
           local ok, t = pcall(C_Spell.GetSpellTexture, spellID)
           icon = ok and R(t) or nil
         end
-        addPrediction(unitToken, w.kind, w.aura, spellID, d, icon)
+        addPrediction(unitToken, w.kind, auraName, spellID, d, icon)
       end
     end
   end

@@ -1,294 +1,85 @@
+-- EventHorizon class config: Warlock, World of Warcraft: Forever (level 60, classic trees).
+-- Every ID is the rank-1 ID of its spell (the addon matches every rank by name) and was
+-- checked against the Forever spell dump. duration/cd are max-rank tooltip values; they are
+-- only fallbacks, the addon learns the real values out of combat.
 function EventHorizon:InitializeClass()
-  self.config.gcdSpellID = 1454
-  self.config.hastedSpellID = {6201, 3} -- Create Healthstone
-  self.config.past = -1.5 -- Number of seconds to show in the past. Default = -3
-  self.config.future = 12 -- Number of seconds to show in the future. Default = 12
-  
-  -- *** Affliction *** --
-    -- Haunt
-  self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 17,
-    cast = 48181,
-    cooldown = 48181,
-    debuff = 48181,
-  })
-  
-  
-  -- Unstable Affliction
-  self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 13,
-    cast = 30108,
-    debuff = {30108, 2},
-    hasted = true,
-    recast = true,
-  })
-  
-    -- [Seed of] Corruption
-  self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 2,
-    debuff = {{172, 2}, {27243, 2}},
-    icon = 172,
-    cast = 27243,
-	  hasted = true,
-    refreshable = true,
-  })
-  
-  -- Agony
-  self:newSpell({
-    requiredTree = 1,
-    requiredLevel = 10,
-    debuff = {980, 2},
-	  hasted = true,
-    refreshable = true,
-  })
-  
-  
-  --Siphon Life
-  self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 6,
-    cast = 63106,
-    debuff = {63106, 3},
-    hasted = true,
-  })
-  
+  self.config.gcdSpellID = 686 -- Shadow Bolt (known at level 1, no cooldown)
 
-  -- Phantom Singularity
+  -- *** Affliction *** --
+
+  -- Corruption: the core DoT of every tree (2 s cast until Improved Corruption), ticks every 3 s.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 11,
-    debuff = {205179, 2},
-    cooldown = 205179,
-    refreshable = false,
-    hasted = true,
+    debuff = {172, 3},
+    cast = true,
+    duration = 18,
   })
-  
-  --Vile Taint
+
+  -- Bane of Agony (the old Curse of Agony; Banes are separate from Curses now), ticks every 2 s.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 12,
-    cast = 278350,
-    debuff = {278350, 2},
-    cooldown = 278350,
-	  hasted = true,
+    debuff = {980, 2},
+    duration = 24,
   })
-    -- Shadowbolt
+
+  -- Siphon Life (Affliction talent), ticks every 3 s.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 1,
-    cast = 686,
-    playerbuff = 108558
+    debuff = {18265, 3},
+    duration = 30,
   })
-  
-      -- Shadowbolt
+
+  -- Channels: Wrack (30-pt Affliction talent; DoTs tick 100% faster while it channels),
+  -- Drain Life and Drain Soul, with their ticks.
   self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 2,
-    cast = 686,
-    playerbuff = 334319
+    channel = {{1316697, 6}, {689, 5}, {1120, 5}},
   })
-  
-  -- Drain Soul
-  self:newSpell({
-    requiredTree = 1,
-    requiredTalent = 3,
-    channel = {{198590, 5}},
-    hasted = true,
-    icon = 198590
-  })
-  
-  -- Dark Soul: Misery
---  self:newSpell({
---    requiredTree = 1,
---    requiredTalent = 21,
---    cooldown = 113860,
---    playerbuff = 113860,
---  })
-  
-  -- Summon Darkglare
---  self:newSpell({
---    requiredTree = 1,
---    cooldown = 205180
---  })
-  
-  --** Demonology **--
-  -- Doom
-  self:newSpell({
-    requiredTree = 2,
-    debuff = {603, 20},
-    refreshable = true,
-    hasted = false,
-    requiredTalent = 6,
-  })
-  
-  -- Call Dreadstalkers
-  self:newSpell({
-    requiredTree = 2,
-    cast = 104316,
-    cooldown = 104316,
-  })
-  
-  -- Bilescourge Bombers
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 2,
-    cooldown = 267211
-  })
-  
-  -- Vilefiend
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 12,
-    cast = 264119,
-    cooldown = 264119
-  })
-  
-    -- Felstorm
-  self:newSpell({
-    requiredTree = 2,
-    cooldown = 89751
-  })
-  
-    -- Demonic Strength
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 3,
-    cooldown = 267171
-  })
-  
-  
-  -- Grimoire: Felguard
---self:newSpell({
---  requiredTree = 2,
---  requiredTalent = 18,
---  cooldown = 111898
---  })
-  
-  -- Demonic Tyrant
---  self:newSpell({
---    requiredTree = 2,
---    cast = 265187,
---    cooldown = 265187
---  })
-  
-  -- Shadowbolt
-  self:newSpell({
-    requiredTree = 2,
-    cast = {686, 105174, 264178},
-    playerbuff = 264173
-  })
-  
-  -- Power Siphon
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 5,
-    cooldown = 264130
-  })
-  
-  -- Soul Strike
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 11,
-    cooldown = 264057
-  })
-  
-  -- Nether Portal
-  self:newSpell({
-    requiredTree = 2,
-    requiredTalent = 21,
-    cooldown = 267217,
-    cast = 267217,
-    playerbuff = 267217
-  })
-  
+
   -- *** Destruction *** --
-  -- Immolate
+
+  -- Immolate (ticks every 3 s) with the Conflagrate cooldown, which consumes it.
   self:newSpell({
-    requiredTree = 3,
-    cast = 348,
     debuff = {348, 3},
-    recast = true,
+    cast = true,
+    duration = 15,
+    cooldown = 1293817,
+    cd = 10,
+    smallCooldown = true,
   })
-  
-  -- Conflag
+
+  -- Filler casts (Shadow Bolt, Incinerate, Searing Pain) with the Shadowburn cooldown.
   self:newSpell({
-    requiredTree = 3,
-    recharge = 17962,
+    cast = {686, 412758, 5676},
+    cooldown = 17877,
+    cd = 15,
   })
-  
-  -- Soul Fire
+
+  -- *** Demonology *** --
+
+  -- Soul Fire: long cast and 1 min cooldown (Decimation cuts the cooldown by up to 90%).
   self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 3,
-    cast = 6353,
-    cooldown = 6353
+    cast = true,
+    cooldown = 6353,
+    cd = 60,
   })
-  
-  -- Shadowburn
+
+  -- Bane of Doom: 1 min debuff with a 1 min cooldown (level 60).
   self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 6,
-    recharge = 17877
+    debuff = 603,
+    cooldown = 603,
+    cd = 60,
+    duration = 60,
   })
-  
-  -- Backdraft/Incinerate
+
+  -- *** All trees *** --
+
+  -- Curses: Elements, Weakness, Recklessness, Tongues, Exhaustion (one per Warlock per target).
+  -- No duration on purpose: they range from 12 s to 5 min, so the per-spell tooltip/learned
+  -- value is the better fallback than one number for the whole bar.
   self:newSpell({
-    requiredTree = 3,
-    playerbuff = 117828,
-    cast = {116858, 29722},
+    debuff = {{440892}, {702}, {704}, {1714}, {18223}},
+    requiredKnown = {702, 704, 1714, 18223, 440892},
   })
-  
-  -- Eradication
+
+  -- AoE channels: Rain of Fire (8 s, 4 ticks) and Hellfire (15 s, 1 s ticks).
   self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 2,
-    debuff = 196414,
+    channel = {{5740, 4}, {1949, 15}},
   })
-  
-  -- Channel Demonfire
-  self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 20,
-    cooldown = 196447,
-    hasted = true,
-    channeled = {196447, 15},
-  })
-  
-  -- Cata
-  self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 12,
-    cast = 152108,
-    cooldown = 152108,
-  })
-  
-  --Havoc
-  self:newSpell({
-    requiredTree = 3,
-    debuff = {80240, 0},
-    cooldown = 80240,
-    barcolors = {
-      debuff  = {255/255, 000/255, 000/255, 0.7}
-    },
-  })
-  
-  -- Dark Soul: Instability
-  self:newSpell({
-    requiredTree = 3,
-    requiredTalent = 21,
-    cooldown = 113858,
-    playerbuff = 113858
-  })
-  
-  -- Summon Infernal
-  self:newSpell({
-   requiredTree = 3,
-   requiredLevel = 50,
-   cooldown = 1122,
-   playerbuff = 40948,
-  })
-  
 end

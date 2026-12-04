@@ -1,229 +1,110 @@
+-- EventHorizon: Warrior config for World of Warcraft: Forever (Interface 16001)
+-- Spell IDs are rank 1 (bars match by name, so every rank counts).
+-- Durations/cooldowns are max-rank tooltip values from the Forever spell data;
+-- they are only fallbacks, the addon learns the real ones out of combat.
+-- Trees: 1 Arms, 2 Fury, 3 Protection. Stances: 1 Battle, 2 Defensive, 3 Berserker.
+-- Only abilities that cannot be used outside one stance are stance-gated.
+
 function EventHorizon:InitializeClass()
-    self.config.gcdSpellID = 1680
+  self.config.gcdSpellID = 6673 -- Battle Shout (rank 1, level 1, instant, no cooldown)
 
-    -- -- Arms
-    -- Colossus Smash + Warbreaker
-    self:newSpell({
-        cooldown = {167105, 262161},
-        debuff = {167105, 262161},
-        requiredTree = 1,
-    })
+-- Arms / baseline
 
-    -- Rend
-    self:newSpell({ 
-        debuff = {772, 3},
-        requiredTalent = 9,
-        requiredTree = 1,
-    })
+  -- Rend (bleed, 21 s, ticks every 3 s); the warrior's own DoT from level 4
+  self:newSpell({
+    debuff = {772, 3},
+    duration = 21,
+  })
 
-    -- Mortal Strike + In For The Kill
-    self:newSpell({
-        cooldown = 12294,
-        icon = 12294,
-        keepIcon = true,
-        playerbuff = 248621,
-        requiredTree = 1,
-    })
+  -- Mortal Strike (6 s cooldown) and its healing debuff (10 s)
+  self:newSpell({
+    debuff = 12294,
+    duration = 10,
+    cooldown = 12294,
+    cd = 6,
+  })
 
-    -- Overpower
-    self:newSpell({ 
-        recharge = 7384,
-        requiredTree = 1,
-    })
+  -- Overpower (5 s cooldown after a dodge); Battle Stance only
+  self:newSpell({
+    cooldown = 7384,
+    cd = 5,
+    stance = 1,
+  })
 
-    -- Sudden Death
-    self:newSpell({
-        playerbuff = 29725,
-        requiredTalent = 2,
-        requiredTree = 1,
-    })
+  -- Slam (1.5 s cast, 15 s cooldown)
+  self:newSpell({
+    cast = 1240193,
+    cooldown = 1240193,
+    cd = 15,
+  })
 
-    -- Skullsplitter 
-    self:newSpell({
-        cooldown = 260643,
-        requiredTalent = 3,
-        requiredTree = 1,
-    })
+-- Fury
 
-    -- Sweeping Strikes + Collateral damage
-    self:newSpell({
-        keepIcon = true,
-        playerbuff = {{260708}, {334783}},
-        cooldown = 260708,
-        requiredTree = 1,
-    })
+  -- Bloodthirst (6 s cooldown)
+  self:newSpell({
+    cooldown = 23881,
+    cd = 6,
+  })
 
-    -- Deep Wounds + Cleave
-    self:newSpell({
-        debuff = {262304, 3},
-        cooldown = 845,
-        requiredTree = 1,
-    })
+  -- Whirlwind (10 s cooldown); Berserker Stance only
+  self:newSpell({
+    cooldown = 1680,
+    cd = 10,
+    stance = 3,
+  })
 
-    -- Bladestorm
-    self:newSpell({
-        playerbuff = 46924,
-        cooldown = {227847, 152277},
-        requiredTree = 1,
-    })
+  -- Reckless Swings (8 s rage buff, 15 s cooldown)
+  self:newSpell({
+    playerbuff = 1329555,
+    duration = 8,
+    cooldown = 1329555,
+    cd = 15,
+  })
 
-    -- Avatar
-    self:newSpell({
-        playerbuff = 107574,
-        cooldown = 107574,
-        requiredTalent = 17,
-        requiredTree = 1,
-    })
-    
-    -- Deadly Calm
-    self:newSpell({
-        playerbuff = 262228,
-        cooldown = 262228,
-        requiredTalent = 18,
-        requiredTree = 1,
-    })
+-- Protection
 
-    -- -- Fury
-    -- Enrage 
-    self:newSpell({
-        playerbuff = 184362,
-        requiredTree = 2,
-    })
- 
-    -- Bloodthirst
-    self:newSpell({
-        cooldown = 23881,
-        keepIcon = true,
-        requiredTree = 2,
-    })
+  -- Shield Slam (6 s cooldown)
+  self:newSpell({
+    cooldown = 23922,
+    cd = 6,
+  })
 
-    -- Raging Blow
-    self:newSpell({
-        recharge = 85288,
-        keepIcon = true,
-        requiredTree = 2,
-    })
+  -- Revenge (5 s cooldown after a block/dodge/parry); Defensive Stance only
+  self:newSpell({
+    cooldown = 6572,
+    cd = 5,
+    stance = 2,
+  })
 
-    -- Execute + Sudden Death
-    self:newSpell({
-        cooldown = 5308,
-        playerbuff = 280721,
-        keepIcon = true,
-        requiredTree = 2,
-    })
+  -- Shield Block (7 s buff, 5 s cooldown); Defensive Stance only
+  self:newSpell({
+    playerbuff = 2565,
+    duration = 7,
+    cooldown = 2565,
+    cd = 5,
+    stance = 2,
+  })
 
-    -- Whirlwind + Dragon Roar
-    self:newSpell({
-        playerbuff = 190411,
-        icon = 190411,
-        cooldown = 118000,
-        requiredTree = 2,
-    })
+-- Debuffs kept on the target (all trees)
 
-    -- Onslaught
-    self:newSpell({
-      requiredTree = 2,
-      requiredTalent = 9,      
-      cooldown = 315720
-    })
+  -- Sunder Armor (30 s, 5 stacks; other warriors' stacks count too)
+  self:newSpell({
+    debuff = 7386,
+    duration = 30,
+    unique = true,
+  })
 
-    -- Recklessness
-    self:newSpell({
-        playerbuff = 1719,
-        cooldown = 1719,
-        requiredTree = 2,
-    })
+  -- Thunder Clap (30 s attack-speed slow, 6 s cooldown)
+  self:newSpell({
+    debuff = 6343,
+    duration = 30,
+    cooldown = 6343,
+    cd = 6,
+  })
 
-    -- Siegebreaker
-    self:newSpell({
-        cooldown = 280772,
-        debuff = 280772,
-        requiredTalent = 21,
-        requiredTree = 2,
-    })
-
-    -- Bladestorm
-    self:newSpell({
-        playerbuff = 46924,
-        cooldown = 46924,
-        requiredTalent = 18,
-        requiredTree = 2,
-    })
-
-    -- -- Protection
-    -- Shield Block
-    self:newSpell({
-      requiredTree = 3,
-      recharge = 2565,
-      playerbuff = 2565
-    })
-
-    -- Ignore Pain
-    self:newSpell({
-      requiredTree = 3,
-      playerbuff = 190456,
-      cooldown = 190456,
-    })
-
-    -- Slam + Best Served Cold
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 23922,
-    })
-
-    -- Dragon Roar
-    self:newSpell({
-      requiredTree = 3,
-      requiredTalent = 9,
-      cooldown = 118000,
-    })
-
-    -- Ravager
-    self:newSpell({
-      requiredTree = 3,
-      requiredTalent = 18,
-      cooldown = 228920,
-    })
-
-    -- Thunder Clap
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 6343,
-      debuff = 6343
-    })
-
-    -- Shockwave
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 46968,
-      debuff = 46968,
-    })
-
-    -- Demoralizing Shout
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 1160,
-      debuff = 1160,
-    })
-
-    -- Spell Reflection
-    -- self:newSpell({
-    --   requiredTree = 3,
-    --   cooldown = 23920,
-    --   playerbuff = 23920,
-    -- })
-
-    -- Last Stand
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 12975,
-      playerbuff = 12975,
-    })
-
-    -- Shield Wall
-    self:newSpell({
-      requiredTree = 3,
-      cooldown = 871,
-      playerbuff = 871
-    })
+  -- Demoralizing Shout (45 s)
+  self:newSpell({
+    debuff = 1160,
+    duration = 45,
+  })
 end
