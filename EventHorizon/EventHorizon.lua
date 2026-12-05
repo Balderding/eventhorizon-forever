@@ -1268,7 +1268,7 @@ local Cast_Update = function (self, unitid, castGUID, spellID)
   local unitid, spellname, spellrank = unitid, name, -1
   if not spellname or not(self.cast[spellname]) then return end
   local c = self.cast[spellname]
-  local startTime,endTime = F.CastTimes(c.func, unitid, spellID, c.func == UnitChannelInfo)
+  local startTime,endTime = F.CastTimes(c.func, unitid, spellID, c.func == UnitChannelInfo, true)
   if not (startTime and endTime) then return end
   startTime, endTime = startTime/1000, endTime/1000
   if self.casting then
@@ -3179,8 +3179,16 @@ function ns:RegisterPredictions(sf, config)
   if sf.spellname then casts[sf.spellname] = true end
   if sf.cast then for n in pairs(sf.cast) do casts[n] = true end end
   -- casting a spell applies the aura of the same name (seals, DoTs, shields)
+  local stacks = (config.minstacks and config.minstacks > 1) or config.stacks or nil
   for _, an in ipairs(names) do
-    F.WatchCast(an, unit, an, kind, (durations and durations[an]) or duration, nil, durations)
+    F.WatchCast(an, unit, an, kind, (durations and durations[an]) or duration, nil, durations, stacks)
+  end
+  -- A bar that is the cast or channel of its own spell (cast = true) whose
+  -- aura has a different name: that cast applies the aura. Explicit cast
+  -- lists and cooldown spells do not (filler casts); predictFrom covers those.
+  local selfCast = config.cast == true or config.channeled == true
+  if selfCast and not config.predictFrom and #names == 1 and names[1] and sf.spellname and sf.spellname ~= names[1] then
+    F.WatchCast(sf.spellname, unit, names[1], kind, (durations and durations[names[1]]) or duration, nil, durations, stacks)
   end
   -- predictFrom: spell ID(s) whose cast applies this bar's (first) aura
   if config.predictFrom then
@@ -3188,7 +3196,7 @@ function ns:RegisterPredictions(sf, config)
     for _, id in ipairs(collectIDs(config.predictFrom, {})) do
       F.AddToFamily(id)
       local cn = GetSpellInfo(id)
-      if cn and primary then F.WatchCast(cn, unit, primary, kind, (durations and durations[primary]) or duration, config.predictAura, durations) end
+      if cn and primary then F.WatchCast(cn, unit, primary, kind, (durations and durations[primary]) or duration, config.predictAura, durations, stacks) end
     end
   end
 end
@@ -3226,6 +3234,9 @@ F.OnCombatEnd = function()
   if ns.pendingCheck then
     ns.pendingCheck = nil
     ns:CheckTalents()
+  end
+  for _, sf in pairs(ns.frames.frames) do
+    sf.errorCount, sf.brokenOnUpdate = nil, nil
   end
   mainframe:UNIT_AURA('player')
   if F.UnitExists('target') then mainframe:UNIT_AURA('target') end

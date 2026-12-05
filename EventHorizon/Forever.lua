@@ -217,7 +217,9 @@ local function learnAura(id, name, duration)
   if name and not issecret(name) then L.aura[name] = duration end
 end
 
-local function learnCD(id, name, duration)
+local learnCD
+function F.LearnCD(id, name, duration) return learnCD(id, name, duration) end
+function learnCD(id, name, duration)
   duration = R(duration)
   if not duration or duration <= 1.6 or duration > 3600 then return end
   local L = learn()
@@ -329,8 +331,22 @@ end
 -- resolve (optional): function returning the aura name to predict at cast time
 -- (e.g. Judgement applies a different debuff for each seal), or nil for none.
 -- durations (optional): { [auraName] = seconds } for bars whose auras last differently.
-function F.WatchCast(castName, unit, auraName, kind, duration, resolve, durations)
+local watchedAuras = {} -- unit -> kind -> { auraName = true }
+local watchedAny = { buff = {}, debuff = {} } -- kind -> names on any unit (mouseover bars)
+F.watchedAuras = watchedAuras
+
+function F.WatchCast(castName, unit, auraName, kind, duration, resolve, durations, stacks)
   if not (castName and auraName and unit) then return end
+  watchedAuras[unit] = watchedAuras[unit] or {}
+  watchedAuras[unit][kind] = watchedAuras[unit][kind] or {}
+  watchedAuras[unit][kind][auraName] = true
+  if watchedAny[kind] then watchedAny[kind][auraName] = true end
+  if durations then
+    for n in pairs(durations) do
+      watchedAuras[unit][kind][n] = true
+      if watchedAny[kind] then watchedAny[kind][n] = true end
+    end
+  end
   family[auraName] = family[auraName] or {}
   family[castName] = family[castName] or {}
   local list = watch.cast[castName]
@@ -340,10 +356,12 @@ function F.WatchCast(castName, unit, auraName, kind, duration, resolve, duration
       w.duration = w.duration or duration
       w.resolve = w.resolve or resolve
       w.durations = w.durations or durations
+      w.stacks = w.stacks or stacks
       return
     end
   end
-  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration, resolve = resolve, durations = durations }
+  list[#list + 1] = { unit = unit, aura = auraName, kind = kind, duration = duration, resolve = resolve,
+    durations = durations, stacks = stacks }
 end
 
 ------------------------------------------------------------------------
@@ -380,8 +398,8 @@ local function readList(unit, filter)
   for i = 1, 100 do
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
     if not ok then return nil end
-    if a == nil then break end
     if issecret(a) then return nil end
+    if a == nil then break end
     local name, icon, count, duration, expirationTime, source, spellID =
       a.name, a.icon, a.applications, a.duration, a.expirationTime, a.sourceUnit, a.spellId
     if anysecret(name, icon, count, duration, expirationTime, source, spellID) then return nil end
@@ -394,12 +412,14 @@ local function readList(unit, filter)
 end
 
 -- Per-ID lookups for the watched names: used when the full list is secret.
+local noAuras = {}
 local function readWatched(unit, kind)
+  local names = (watchedAuras[unit] and watchedAuras[unit][kind]) or watchedAny[kind]
+  if not (names and C_UnitAuras) then return noAuras end
   local out = {}
-  if not C_UnitAuras then return out end
   local filter = kind == 'buff' and 'HELPFUL' or 'HARMFUL'
-  for name, ids in pairs(family) do
-    for id in pairs(ids) do
+  for name in pairs(names) do
+    for id in pairs(family[name] or noAuras) do
       local ok, a
       if unit == 'player' and C_UnitAuras.GetPlayerAuraBySpellID then
         ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
@@ -535,7 +555,7 @@ function F.ForgetUnit(unit)
   pred[key] = nil
 end
 
-local function addPrediction(unit, kind, auraName, castID, duration, icon)
+local function addPrediction(unit, kind, auraName, castID, duration, icon, stacks)
   if not duration or duration <= 0 then return end
   local key = F.UnitKey(unit)
   pred[key] = pred[key] or {}
@@ -548,7 +568,7 @@ local function addPrediction(unit, kind, auraName, castID, duration, icon)
   pred[key][kind][auraName] = {
     name = auraName, icon = icon, count = count, duration = duration,
     expirationTime = now + duration, source = 'player', spellID = castID,
-    predicted = true, start = now, cast = now,
+    predicted = true, start = now, cast = now, stacks = stacks,
   }
   F.Log('predict', kind, auraName, unit, string.format('%.1f', duration))
 end
@@ -567,6 +587,8 @@ local gcd = { start = 0, duration = 0 }
 function F.SpellCooldown(spell, configuredCD)
   if spell == nil then return end
   local name = type(spell) == 'string' and spell or F.SpellName(spell)
+  -- Drawn exactly by Exact.lua while in combat: no predicted segment as well.
+  if name and F.exactSpells and F.exactSpells[name] and F.CooldownsSecret() then return 0, 0, 1 end
   -- Ranks have their own IDs; ask by name so the known rank answers.
   local start, duration, enabled = compat.GetSpellCooldown(name or spell)
   if not issecret(start) and start == nil and name then start, duration, enabled = compat.GetSpellCooldown(spell) end
@@ -610,12 +632,27 @@ function F.SpellCooldown(spell, configuredCD)
   return nil
 end
 
+-- The current shapeshift form as a table key ('0' when none or unknown).
+function F.FormKey()
+  local ok, f = pcall(GetShapeshiftForm)
+  f = ok and R(f) or 0
+  return tostring(f)
+end
+
+local function learnedGCD()
+  local L = learn()
+  return (L.gcdForm and L.gcdForm[F.FormKey()]) or L.gcd or 1.5
+end
+
 -- GCD: start, duration (readable or predicted)
 function F.GCD(spell)
   local start, duration = compat.GetSpellCooldown(spell)
   if not anysecret(start, duration) and start ~= nil and duration ~= nil then
     if duration > 0 and duration <= 1.6 then
-      learn().gcd = duration
+      local L = learn()
+      L.gcd = duration
+      L.gcdForm = L.gcdForm or {}
+      L.gcdForm[F.FormKey()] = duration
     end
     return start, duration
   end
@@ -650,14 +687,15 @@ end
 -- Casts
 ------------------------------------------------------------------------
 -- startMS, endMS for the player's cast/channel, readable or predicted.
-function F.CastTimes(func, unit, spellID, isChannel)
+function F.CastTimes(func, unit, spellID, isChannel, update)
   local ok, name, text, tex, startMS, endMS = pcall(func, unit)
   if ok and not anysecret(startMS, endMS) and startMS and endMS then
-    if isChannel and not issecret(spellID) and spellID then
+    if isChannel and not update and not issecret(spellID) and spellID then
       learn().channel[spellID] = (endMS - startMS) / 1000
     end
     return startMS, endMS
   end
+  if update then return nil end -- keep the current end: a guess would restart the cast
   local now = GetTime()
   local ct
   if isChannel then
@@ -685,6 +723,7 @@ end
 
 local startedCasts = {} -- castGUID -> true for casts that began with UNIT_SPELLCAST_START
 local sentCasts = {}    -- castGUID -> true when UNIT_SPELLCAST_SENT already started the GCD
+local sentTarget = {}   -- castGUID -> target name given at the key press (readable only)
 
 -- Spell queue window in seconds (the game sends a queued spell up to this
 -- long before the GCD ends; the server starts it when the GCD ends).
@@ -719,7 +758,7 @@ local function predictGCD(spellID, fromSent, castGUID)
     return false
   end
   gcd.prev = { start = gcd.start, duration = gcd.duration }
-  gcd.start, gcd.duration = start, learn().gcd or 1.5
+  gcd.start, gcd.duration = start, learnedGCD()
   gcd.guid = castGUID
   if F.OnGCD then F.Try(F.OnGCD) end
   return true
@@ -733,6 +772,9 @@ local function onSent(unit, target, castGUID, spellID)
   local guid = not issecret(castGUID) and castGUID or nil
   local started = predictGCD(spellID, true, guid)
   if guid and started then sentCasts[guid] = true end
+  if guid and not issecret(target) and type(target) == 'string' and target ~= '' then
+    sentTarget[guid] = target
+  end
 end
 
 -- A cast that failed before it began: take back the GCD it predicted.
@@ -745,6 +787,7 @@ local function onFailed(unit, castGUID)
     if F.OnGCD then F.Try(F.OnGCD) end
   end
   sentCasts[castGUID] = nil
+  sentTarget[castGUID] = nil
 end
 
 local function onSucceeded(unit, castGUID, spellID)
@@ -758,9 +801,11 @@ local function onSucceeded(unit, castGUID, spellID)
   -- GCD prediction for instant casts (hard casts got theirs at cast start)
   local guid = not issecret(castGUID) and castGUID or nil
   local started = guid and (startedCasts[guid] or sentCasts[guid])
+  local castTarget = guid and sentTarget[guid]
   if guid then
     startedCasts[guid] = nil
     sentCasts[guid] = nil
+    sentTarget[guid] = nil
   end
   if not started then predictGCD(spellID) end
   -- Predicted auras
@@ -769,6 +814,14 @@ local function onSucceeded(unit, castGUID, spellID)
     for _, w in ipairs(list) do
       local unitToken = w.unit
       local exists = unitToken == 'player' or F.UnitExists(unitToken)
+      -- Cast on someone else (focus or mouseover macro): not on this unit.
+      if exists and castTarget and unitToken ~= 'player' then
+        local ok, un = pcall(UnitName, unitToken)
+        if ok and not issecret(un) and type(un) == 'string' and un ~= castTarget
+            and castTarget:sub(1, #un + 1) ~= un .. '-' then
+          exists = false
+        end
+      end
       local auraName = w.aura
       if w.resolve then
         local ok, r = pcall(w.resolve, name, spellID)
@@ -784,26 +837,32 @@ local function onSucceeded(unit, castGUID, spellID)
           local ok, t = pcall(C_Spell.GetSpellTexture, spellID)
           icon = ok and R(t) or nil
         end
-        addPrediction(unitToken, w.kind, auraName, spellID, d, icon)
+        addPrediction(unitToken, w.kind, auraName, spellID, d, icon, w.stacks)
       end
     end
   end
   if F.OnPredict then F.OnPredict(name, spellID) end
 end
 
-local function onStart(unit, castGUID, spellID, isChannel)
+local function onStart(unit, castGUID, spellID, isChannel, isUpdate)
   if unit ~= 'player' then return end
   local guid = not issecret(castGUID) and castGUID or nil
-  if not (guid and sentCasts[guid]) then
-    predictGCD(not issecret(spellID) and spellID or nil, false, guid)
+  if not isUpdate then
+    if not (guid and sentCasts[guid]) then
+      predictGCD(not issecret(spellID) and spellID or nil, false, guid)
+    end
+    if guid then startedCasts[guid] = true end
   end
-  if guid then startedCasts[guid] = true end
   local id = not issecret(spellID) and spellID or nil
   if id then
     local func = isChannel and UnitChannelInfo or UnitCastingInfo
-    local _, endMS = F.CastTimes(func, 'player', id, isChannel)
-    F.castEnd = endMS and endMS / 1000 or nil
-    F.castGUID = guid
+    local _, endMS = F.CastTimes(func, 'player', id, isChannel, isUpdate)
+    if endMS then
+      F.castEnd = endMS / 1000
+    elseif not isUpdate then
+      F.castEnd = nil
+    end
+    if not isUpdate then F.castGUID = guid end
   end
 end
 
@@ -811,6 +870,7 @@ end
 local function onStop(unit, castGUID)
   if unit ~= 'player' then return end
   local guid = not issecret(castGUID) and castGUID or nil
+  if guid then sentTarget[guid] = nil end
   if guid and F.castGUID and guid ~= F.castGUID then return end
   F.castEnd, F.castGUID = nil, nil
 end
@@ -833,7 +893,7 @@ ev:SetScript('OnEvent', function(self, event, ...)
   elseif event == 'UNIT_SPELLCAST_DELAYED' or event == 'UNIT_SPELLCAST_CHANNEL_UPDATE' then
     local unit, castGUID, spellID = ...
     if unit == 'player' and F.castEnd then
-      F.Try(onStart, unit, castGUID, spellID, event == 'UNIT_SPELLCAST_CHANNEL_UPDATE')
+      F.Try(onStart, unit, castGUID, spellID, event == 'UNIT_SPELLCAST_CHANNEL_UPDATE', true)
     end
   elseif event == 'SPELLS_CHANGED' or event == 'PLAYER_ENTERING_WORLD' then
     F.Try(F.ScanSpellbook)
@@ -848,6 +908,7 @@ ev:SetScript('OnEvent', function(self, event, ...)
     F.Try(F.Purge)
     wipe(startedCasts)
     wipe(sentCasts)
+    wipe(sentTarget)
     if F.OnCombatEnd then F.Try(F.OnCombatEnd) end
   elseif event == 'PLAYER_REGEN_DISABLED' then
     F.Log('combat start; auras secret:', F.AurasSecret(), 'cooldowns secret:', F.CooldownsSecret())

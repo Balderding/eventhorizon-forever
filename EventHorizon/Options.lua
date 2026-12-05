@@ -36,6 +36,7 @@ local function captureDefaults()
     fadeFrame = true,    -- fade the whole frame when every bar is idle
     idleAlpha = 0,       -- opacity of the whole frame when idle
     snap = true,         -- snap to the screen centre and other frames while dragging
+    exactCooldowns = true, -- draw cooldowns exactly in combat (Exact.lua)
     lagZone = 'ping',    -- shaded zone before the end of casts and the GCD: 'off', 'ping' or 'queue'
   }
 end
@@ -91,14 +92,25 @@ function ns:ApplyLayout()
   vars.barspacing = c.spacing or 0
   vars.scale = 1 / (vars.future - vars.past)
 
-  mf:SetScale(c.scale or 1)
+  if ns.KeepPosition then
+    ns.KeepPosition(function() mf:SetScale(c.scale or 1) end)
+  else
+    mf:SetScale(c.scale or 1)
+  end
   local es = mf:GetEffectiveScale()
   if es and es > 0 then vars.onepixelwide = 1 / es end
   mf:SetWidth(vars.barwidth + (c.hideIcons and 0 or c.height))
   ns:SetupStyleFrame()
   if c.backdrop and ns.styleframe then ns.styleframe:Show() end
+  local sor = c.stackOnRight
   for _, sf in pairs(ns.frames.frames) do
     if sf.icon then sf.icon:SetShown(not c.hideIcons) end
+    if sf.stacks then
+      local sfi = c.hideIcons
+      sf.stacks:ClearAllPoints()
+      sf.stacks:SetPoint((sfi and not sor) and 'BOTTOMLEFT' or 'BOTTOMRIGHT', (sfi or sor) and sf or sf.icon,
+        (sfi and not sor) and 'BOTTOMLEFT' or 'BOTTOMRIGHT')
+    end
   end
   if #ns.frames.shown > 0 then
     ns:SetFrameDimensions()
@@ -300,6 +312,20 @@ local function stopMoving()
     guides:SetScript('OnUpdate', nil)
     guides:Hide()
   end
+  savePoint()
+end
+
+-- Run fn (which changes the frame's scale) and keep the top-left corner where it was.
+function ns.KeepPosition(fn)
+  local mf, h = ns.mainframe, EventHorizonHandle
+  if not (mf and h) then fn() return end
+  local l, _, _, t = rectOf(mf)
+  fn()
+  if not l then return end
+  local l2, _, b2, t2 = rectOf(mf)
+  local hl, _, hb = rectOf(h)
+  if not (l2 and hl) then return end
+  placeHandle(l, t - (t2 - b2), { dx = hl - l2, dy = hb - b2 })
   savePoint()
 end
 
@@ -570,6 +596,9 @@ local function createWindow()
   local ia = Slider(win, 'Whole frame opacity when idle', 'idleAlpha', 0, 1, 0.05)
   ia:SetPoint('TOPLEFT', rx, ry); ry = ry - 52
   ry = ry - 4
+  local exactcb = Check(win, 'Exact cooldowns in combat', function() return get('exactCooldowns') end,
+    function(v) db().exactCooldowns = v end)
+  exactcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
   local lagTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
   lagTitle:SetPoint('TOPLEFT', rx, ry)
   lagTitle:SetText('Lag zone (end of cast and GCD)')
@@ -797,12 +826,19 @@ local function approach(a, target, step)
   return math.max(target, a - step)
 end
 
+local lastVisible, lastShownCount = {}, -1
 local function collapse(shown, visible)
-  local sig = {}
-  for i, sf in ipairs(visible) do sig[i] = tostring(sf) end
-  sig = table.concat(sig, ',') .. '/' .. #shown
-  if sig == layoutSig then return end
-  layoutSig = sig
+  local same = layoutSig and #visible == #lastVisible and #shown == lastShownCount
+  if same then
+    for i = 1, #visible do
+      if visible[i] ~= lastVisible[i] then same = false break end
+    end
+  end
+  if same then return end
+  layoutSig = true
+  wipe(lastVisible)
+  for i = 1, #visible do lastVisible[i] = visible[i] end
+  lastShownCount = #shown
   local mf, vars, c = ns.mainframe, ns.vars, ns.config
   local iconw = c.hideIcons and 0 or c.height
   local inList = {}
@@ -827,16 +863,20 @@ local function collapse(shown, visible)
   mf:SetHeight(math.max(1, n * (vars.barheight + vars.barspacing) - vars.barspacing))
 end
 
+local fadeVisible = {}
 local function fadeStep(dt)
   local mf = ns.mainframe
   if not (ns.isReady and mf and ns.frames and ns.frames.shown) then return end
   local now = GetTime()
   local mode, delay = get('idleBars'), get('fadeDelay')
+  local wantMouse = (canMove() and IsAltKeyDown()) and true or false
+  if mf:IsMouseEnabled() ~= wantMouse and not mf.ehMoving then updateMouse() end
   local force = IsAltKeyDown() or mf.ehMoving or (win and win:IsShown()) or (barwin and barwin:IsShown())
   local step = dt / 0.4 -- a full fade takes 0.4 s
-  local shown, visible, anyRecent = ns.frames.shown, {}, false
+  local shown, visible, anyRecent = ns.frames.shown, fadeVisible, false
+  wipe(visible)
   for _, sf in ipairs(shown) do
-    if sf.indicators and #sf.indicators > 0 then sf.ehLast = now end
+    if (sf.indicators and #sf.indicators > 0) or (sf.exact and sf.exact.start) then sf.ehLast = now end
     sf.ehLast = sf.ehLast or now
     local recent = now - sf.ehLast < delay
     if recent then anyRecent = true end
