@@ -12,6 +12,7 @@ Forever.lua
 EventHorizon.lua
 Exact.lua
 Refresh.lua
+Pulse.lua
 Options.lua
 Check.lua
 config.lua

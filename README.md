@@ -21,6 +21,7 @@ Classes: Druid, Hunter, Mage, Paladin, Priest, Rogue, Shaman, Warlock, Warrior. 
 | `/eh` | Opens the settings window |
 | `/eh toggle` | Turns EventHorizon on or off |
 | `/eh lock` | Locks or unlocks the position |
+| `/eh check` | Lists spell IDs in your class config that the game does not know |
 | `/eh errors` | Shows recent errors |
 | `/eh clearerrors` | Clears the saved errors |
 
@@ -29,6 +30,10 @@ The settings window is also under Options > AddOns > EventHorizon.
 - **Move:** hold **Alt** and drag the frame with the left mouse button. It snaps to the screen centre lines, the screen edges and other UI frames, and shows guide lines while you drag. Hold **Shift** while dragging to place it without snapping.
 - **Size:** bar width, bar height, spacing, scale, seconds shown before and after "now", a fixed total height, and background opacity.
 - **Choose bars:** tick the bars you want to see. Bars appear once your character knows the spell.
+- **Exact cooldowns in combat:** the game hides cooldown numbers from addons in combat, but it can still draw a hidden timer itself. EventHorizon hands each cooldown's timer to the game, so cooldown bars stay exact in combat instead of being estimated.
+- **Refresh zone:** the end of each DoT, HoT and buff is highlighted. For spells with a cast time it is as long as the cast plus your ping, so starting the cast when "now" enters it lands the new one as the old one runs out. For instant spells it is one GCD long.
+- **Cooldown pulse:** a bar's icon pulses when its cooldown is ready.
+- **Hidden bars explained:** Choose bars also lists the bars not shown yet and why (level, spell not learned, talent tree).
 - **Lag zone:** a shaded strip just before the end of your cast and of the GCD, as wide as your ping (or the spell queue window). Press your next spell inside it and it goes out on time. In combat the GCD is predicted from the moment you press the key, so lag does not delay it.
 - **Idle fade:** a bar with nothing going on fades out after 3 seconds. It can keep its place or let the other bars close the gap. When every bar is idle, the whole frame fades too. Hold **Alt** to see everything.
 

@@ -23,7 +23,7 @@ local function zoneLength(sf)
     if ok and not issecretvalue(castMS) then ms = castMS end
   end
   local lag = F.Latency and F.Latency() or 0
-  if type(ms) == 'number' and ms > 0 then return ms / 1000 + lag end
+  if type(ms) == 'number' and ms > 0 then return ms / 1000 + lag, true end
   local gcd = 1.5
   if F.Learned then
     local L = F.Learned()
@@ -47,15 +47,20 @@ end
 local function place(sf, now)
   local seg = sf.aurasegment
   local z = zoneOf(sf)
-  if not (seg and seg.stop and seg.start and sf:IsShown()) or sf.refreshable == false then z:Hide() return end
+  if not (seg and seg.stop and seg.start and sf:IsShown()) then z:Hide() return end
   local stop = seg.stop
   if stop <= now then z:Hide() return end
   local vars, c = ns.vars, ns.config
   local span = vars.future - vars.past
   local len = sf.ehZoneLen
   if not len or (sf.ehZoneAt or 0) < now - 2 then
-    len = zoneLength(sf)
-    sf.ehZoneLen, sf.ehZoneAt = len, now
+    local l, fromCast = zoneLength(sf)
+    -- a cast time hidden in combat: keep the last good length
+    if fromCast or not sf.ehZoneFromCast then
+      len = l
+      sf.ehZoneLen, sf.ehZoneFromCast = l, fromCast
+    end
+    sf.ehZoneAt = now
   end
   local from = math.max(stop - len, seg.start, now + vars.past)
   local to = math.min(stop, now + vars.future)

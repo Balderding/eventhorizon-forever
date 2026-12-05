@@ -75,7 +75,9 @@ local function layer(sf)
   x.done:SetPoint('TOPLEFT', mf, 'TOPLEFT', -10000, 0)
   x.done:SetAlpha(0)
   x.done:SetScript('OnCooldownDone', function()
-    if x.start and not x.stop then x.stop = GetTime() end
+    local now = GetTime()
+    -- right after the cast the game may not have started the cooldown yet
+    if x.start and not x.stop and now - x.start >= 0.3 then x.stop = now end
   end)
   sf.exact = x
   return x
@@ -123,7 +125,7 @@ end
 local function begin(sf, start)
   local x = layer(sf)
   style(sf, x)
-  x.start, x.stop = start, nil
+  x.start, x.stop, x.timedOut = start, nil, nil
   x.limit = (tonumber(sf.cdDuration) or 3) * 1.25 + 1
   if not feed(sf) then
     -- the client would not take it: leave this bar to the prediction
@@ -237,7 +239,7 @@ local function place(sf, x, now)
 
   -- trail behind now: from the cast to now (or to the end)
   if not x.start then x.past:Hide() return end
-  if not x.stop and now - x.start > x.limit then x.stop = x.start + x.limit end
+  if not x.stop and now - x.start > x.limit then x.stop, x.timedOut = x.start + x.limit, true end
   local from = math.max(x.start, now + vars.past)
   local to = math.min(x.stop or now, now)
   local x1 = left + (from - now) / span * vars.barwidth

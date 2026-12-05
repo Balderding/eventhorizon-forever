@@ -38,6 +38,7 @@ local function captureDefaults()
     snap = true,         -- snap to the screen centre and other frames while dragging
     exactCooldowns = true, -- draw cooldowns exactly in combat (Exact.lua)
     refreshZone = true,    -- highlight the end of DoTs/HoTs/buffs (Refresh.lua)
+    cooldownPulse = true,  -- the icon pulses when a cooldown is ready (Pulse.lua)
     lagZone = 'ping',    -- shaded zone before the end of casts and the GCD: 'off', 'ping' or 'queue'
   }
 end
@@ -602,7 +603,10 @@ local function createWindow()
   exactcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 26
   local refreshcb = Check(win, 'Refresh zone at the end of DoTs, HoTs and buffs', function() return get('refreshZone') end,
     function(v) db().refreshZone = v end)
-  refreshcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
+  refreshcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 26
+  local pulsecb = Check(win, 'Pulse the icon when a cooldown is ready', function() return get('cooldownPulse') end,
+    function(v) db().cooldownPulse = v end)
+  pulsecb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
   local lagTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
   lagTitle:SetPoint('TOPLEFT', rx, ry)
   lagTitle:SetText('Lag zone (end of cast and GCD)')

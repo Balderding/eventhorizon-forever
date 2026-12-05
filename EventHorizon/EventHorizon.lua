@@ -2257,6 +2257,8 @@ local SpellFrame_Deactivate = function (self)
   for index=#self.indicators,1,-1 do
     self:Remove(index)
   end
+  -- the pooled indicators may be reused by other bars now
+  self.aurasegment, self.coolingdown, self.cooldown, self.cantcast = nil, nil, nil, nil
   self.isActive = nil
 end
 
