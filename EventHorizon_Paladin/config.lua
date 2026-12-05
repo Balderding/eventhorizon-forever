@@ -131,4 +131,13 @@ function EventHorizon:InitializeClass()
     cd = 120,
     requiredKnown = {635, 19750},
   })
+
+  -- Hammer of Justice: 6 s stun on the target, 1 min cooldown.
+  self:newSpell({
+    debuff = 853,
+    duration = 6,
+    cooldown = 853,
+    cd = 60,
+    smallCooldown = true,
+  })
 end

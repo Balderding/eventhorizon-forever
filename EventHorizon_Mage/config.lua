@@ -112,4 +112,11 @@ function EventHorizon:InitializeClass()
     cooldown = 12042,
     cd = 180,
   })
+
+  -- Frost Nova: 25 s cooldown (the freeze enables Shatter and Ice Lance).
+  self:newSpell({
+    cooldown = 122,
+    cd = 25,
+    smallCooldown = true,
+  })
 end

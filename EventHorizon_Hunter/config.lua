@@ -5,10 +5,12 @@ function EventHorizon:InitializeClass()
   -- Serpent Sting (rank 1): baseline sting with no cooldown (Auto Shot is off the GCD).
   self.config.gcdSpellID = 1978
 
-  -- Serpent Sting: the hunter's DoT (15 s, ticks every 3 s).
+  -- Stings: Serpent (15 s DoT, ticks every 3 s), Scorpid (20 s), Viper (8 s).
+  -- A hunter has one sting per target, so they share one bar.
   self:newSpell({
-    debuff = {1978, 3},
-    duration = 15,
+    debuff = {{1978, 3}, {3043, 0}, {3034, 0}},
+    duration = {default = 15, [3043] = 20, [3034] = 8},
+    requiredKnown = {1978, 3043, 3034},
   })
 
   -- Arcane Shot + Summon Hawk (Beast Mastery): one shared 6 s cooldown.
@@ -84,5 +86,12 @@ function EventHorizon:InitializeClass()
   self:newSpell({
     cooldown = 1317257,
     cd = 8,
+  })
+
+  -- Concussive Shot: 12 s cooldown.
+  self:newSpell({
+    cooldown = 5116,
+    cd = 12,
+    smallCooldown = true,
   })
 end

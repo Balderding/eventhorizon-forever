@@ -91,4 +91,10 @@ function EventHorizon:InitializeClass()
     cooldown = 408,
     cd = 20,
   })
+
+  -- Riposte (Combat talent): usable after a parry, 6 s cooldown.
+  self:newSpell({
+    cooldown = 14251,
+    cd = 6,
+  })
 end

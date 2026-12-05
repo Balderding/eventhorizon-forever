@@ -11,11 +11,11 @@ function EventHorizon:InitializeClass()
   -- Earth, Flame and Frost Shock share one cooldown, so Earth Shock (learned at L4) stands for it
   -- and the bar shows from level 4.
   self:newSpell({
-    debuff = {8050, 3},
-    duration = 12,
+    debuff = {{8050, 3}, {8056, 0}},
+    duration = {default = 12, [8056] = 8},
     cooldown = 8042,
     cd = 6,
-    requiredKnown = {8042, 8050},
+    requiredKnown = {8042, 8050, 8056},
   })
 
   -- Lightning Bolt and Chain Lightning cast bars with the Chain Lightning cooldown

@@ -107,4 +107,26 @@ function EventHorizon:InitializeClass()
     debuff = 1160,
     duration = 45,
   })
+
+  -- Victory Rush (new baseline, L20): 30 s cooldown, heals.
+  self:newSpell({
+    cooldown = 402927,
+    cd = 30,
+    smallCooldown = true,
+  })
+
+  -- Spearing Strike (new Arms talent): 20 s cooldown, Battle Stance.
+  self:newSpell({
+    cooldown = 1310222,
+    cd = 20,
+    stance = 1,
+  })
+
+  -- Sweeping Strikes: 30 s cooldown, Battle Stance.
+  self:newSpell({
+    cooldown = 12292,
+    cd = 30,
+    stance = 1,
+    smallCooldown = true,
+  })
 end

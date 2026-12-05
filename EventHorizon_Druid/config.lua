@@ -121,4 +121,12 @@ function EventHorizon:InitializeClass()
     cd = 6,
     notstance = {bear, direbear, cat},
   })
+
+  -- Enrage (bear): 1 min cooldown.
+  self:newSpell({
+    cooldown = 5229,
+    cd = 60,
+    stance = {bear, direbear},
+    smallCooldown = true,
+  })
 end
