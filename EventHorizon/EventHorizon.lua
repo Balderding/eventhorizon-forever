@@ -2372,6 +2372,8 @@ function ns:CheckRequirements()
   table.wipe(self.frames.mouseover)
   self.frames.available = self.frames.available or {}
   table.wipe(self.frames.available)
+  self.frames.unavailable = self.frames.unavailable or {}
+  table.wipe(self.frames.unavailable)
   F.Try(F.ScanSpellbook)
   --print('checkrequirements')
   --print(GetTime())
@@ -2496,6 +2498,17 @@ function ns:CheckRequirements()
       if frameExists then
         spellframe:Deactivate()
       end
+      -- Why it is hidden, for the Choose bars list.
+      local why
+      if not haveLevelReq then why = 'needs level ' .. tostring(rL)
+      elseif not haveKnownReq then why = 'spell not learned yet'
+      elseif not haveSpecReq then why = 'other talent tree'
+      elseif not haveTalentReq then why = 'needs a talent'
+      else why = 'a talent you have replaces it' end
+      local id = config.spellID or config.itemID
+      local name, _, icon
+      if type(id) == 'number' then name, _, icon = GetSpellInfo(id) end
+      table.insert(self.frames.unavailable, { name = name or ('#' .. tostring(id)), icon = icon, why = why })
     end
   end
 
@@ -3923,6 +3936,8 @@ function ns:Initialize()
     elseif cmd == 'clearerrors' then
       if EventHorizonDBG.forever then EventHorizonDBG.forever.errors = {} EventHorizonDBG.forever.log = {} end
       print('Errors and log cleared.')
+    elseif cmd == 'check' then
+      if ns.SelfCheck then ns.SelfCheck() end
     elseif cmd == 'probe' then
       F.Probe()
       print('Probe written to the EventHorizon log (saved to disk on /reload or logout).')

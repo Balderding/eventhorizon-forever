@@ -802,8 +802,43 @@ function ns.RefreshBarList()
     r:Show()
   end
   for i = #list + 1, #rows do rows[i]:Hide() end
-  barwin.empty:SetShown(#list == 0)
-  barwin:SetHeight(math.max(140, 44 + #list * 28 + 40))
+  -- Bars not shown for this character, and why.
+  local hidden = ns.frames.unavailable or {}
+  local y0 = -44 - #list * 28 - 8
+  if not barwin.hiddenTitle then
+    barwin.hiddenTitle = barwin:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+    barwin.hiddenTitle:SetText('Not available yet')
+  end
+  barwin.hiddenTitle:ClearAllPoints()
+  barwin.hiddenTitle:SetPoint('TOPLEFT', 26, y0)
+  barwin.hiddenTitle:SetShown(#hidden > 0)
+  barwin.grey = barwin.grey or {}
+  for i, h in ipairs(hidden) do
+    local g = barwin.grey[i]
+    if not g then
+      g = CreateFrame('Frame', nil, barwin)
+      g:SetSize(260, 22)
+      g.icon = g:CreateTexture(nil, 'ARTWORK')
+      g.icon:SetSize(18, 18)
+      g.icon:SetPoint('LEFT', 0, 0)
+      g.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+      g.icon:SetDesaturated(true)
+      g.label = g:CreateFontString(nil, 'ARTWORK', 'GameFontDisable')
+      g.label:SetPoint('LEFT', g.icon, 'RIGHT', 6, 0)
+      g.label:SetWidth(230)
+      g.label:SetJustifyH('LEFT')
+      barwin.grey[i] = g
+    end
+    g:ClearAllPoints()
+    g:SetPoint('TOPLEFT', 28, y0 - 20 - (i - 1) * 22)
+    g.icon:SetTexture(h.icon or 'Interface\\Icons\\INV_Misc_QuestionMark')
+    g.label:SetText(h.name .. ' - ' .. h.why)
+    g:Show()
+  end
+  for i = #hidden + 1, #barwin.grey do barwin.grey[i]:Hide() end
+  barwin.empty:SetShown(#list == 0 and #hidden == 0)
+  local extra = #hidden > 0 and (28 + #hidden * 22) or 0
+  barwin:SetHeight(math.max(140, 44 + #list * 28 + extra + 40))
 end
 
 function ns:ToggleBarList(show)
