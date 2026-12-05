@@ -11,6 +11,7 @@ Compat.lua
 Forever.lua
 EventHorizon.lua
 Exact.lua
+Refresh.lua
 Options.lua
 config.lua
 # myconfig.lua
