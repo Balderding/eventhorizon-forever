@@ -20,7 +20,7 @@ local compat = ns.compat
 local issecret = compat.issecretvalue
 local anysecret = compat.anysecret
 
-local F = {}
+local F = { mirrorActive = {} }
 ns.forever = F
 
 local GetTime, pcall, type, pairs, ipairs, tonumber, select =
@@ -535,8 +535,10 @@ function F.FillAuras(unit, kind, out)
   end
   -- Newest first: a bar with several auras (seals, Judgements) shows the one
   -- just cast rather than an older entry kept from the snapshot.
-  for _, a in ipairs(merged) do if not a.stale then out[#out + 1] = a end end
-  for _, a in ipairs(merged) do if a.stale then out[#out + 1] = a end end
+  -- Auras drawn exactly from the Cooldown Manager (Mirror.lua) are left out.
+  local mirrored = F.mirrorActive
+  for _, a in ipairs(merged) do if not a.stale and not mirrored[a.name] then out[#out + 1] = a end end
+  for _, a in ipairs(merged) do if a.stale and not mirrored[a.name] then out[#out + 1] = a end end
   return false
 end
 

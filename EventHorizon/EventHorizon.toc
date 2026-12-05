@@ -13,6 +13,7 @@ EventHorizon.lua
 Exact.lua
 Refresh.lua
 Pulse.lua
+Mirror.lua
 Options.lua
 Check.lua
 config.lua

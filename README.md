@@ -22,6 +22,7 @@ Classes: Druid, Hunter, Mage, Paladin, Priest, Rogue, Shaman, Warlock, Warrior. 
 | `/eh toggle` | Turns EventHorizon on or off |
 | `/eh lock` | Locks or unlocks the position |
 | `/eh check` | Lists spell IDs in your class config that the game does not know |
+| `/eh cdm` | Shows which Cooldown Manager bars EventHorizon uses |
 | `/eh errors` | Shows recent errors |
 | `/eh clearerrors` | Clears the saved errors |
 
@@ -31,6 +32,7 @@ The settings window is also under Options > AddOns > EventHorizon.
 - **Size:** bar width, bar height, spacing, scale, seconds shown before and after "now", a fixed total height, and background opacity.
 - **Choose bars:** tick the bars you want to see. Bars appear once your character knows the spell.
 - **Exact cooldowns in combat:** the game hides cooldown numbers from addons in combat, but it can still draw a hidden timer itself. EventHorizon hands each cooldown's timer to the game, so cooldown bars stay exact in combat instead of being estimated.
+- **Exact DoTs and buffs in combat (optional, off by default):** turn on "Exact DoTs and buffs from the Cooldown Manager" in `/eh`. Then add your DoTs and buffs to Blizzard's Cooldown Manager under "Tracked Bars" (Options > Gameplay > Cooldown Manager on; that viewer must not be set to Hidden, but it can be made small or see-through). EventHorizon draws the same exact remaining time on its own bars. `/eh cdm` shows what is tracked.
 - **Refresh zone:** the end of each DoT, HoT and buff is highlighted. For spells with a cast time it is as long as the cast plus your ping, so starting the cast when "now" enters it lands the new one as the old one runs out. For instant spells it is one GCD long.
 - **Cooldown pulse:** a bar's icon pulses when its cooldown is ready.
 - **Hidden bars explained:** Choose bars also lists the bars not shown yet and why (level, spell not learned, talent tree).

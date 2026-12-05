@@ -3938,6 +3938,8 @@ function ns:Initialize()
     elseif cmd == 'clearerrors' then
       if EventHorizonDBG.forever then EventHorizonDBG.forever.errors = {} EventHorizonDBG.forever.log = {} end
       print('Errors and log cleared.')
+    elseif cmd == 'cdm' then
+      if ns.mirror then ns.mirror.Report() end
     elseif cmd == 'check' then
       if ns.SelfCheck then ns.SelfCheck() end
     elseif cmd == 'probe' then

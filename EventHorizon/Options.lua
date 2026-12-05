@@ -39,6 +39,7 @@ local function captureDefaults()
     exactCooldowns = true, -- draw cooldowns exactly in combat (Exact.lua)
     refreshZone = true,    -- highlight the end of DoTs/HoTs/buffs (Refresh.lua)
     cooldownPulse = true,  -- the icon pulses when a cooldown is ready (Pulse.lua)
+    cdmMirror = false,     -- exact DoTs/buffs in combat from Blizzard's Cooldown Manager (Mirror.lua)
     lagZone = 'ping',    -- shaded zone before the end of casts and the GCD: 'off', 'ping' or 'queue'
   }
 end
@@ -606,7 +607,13 @@ local function createWindow()
   refreshcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 26
   local pulsecb = Check(win, 'Pulse the icon when a cooldown is ready', function() return get('cooldownPulse') end,
     function(v) db().cooldownPulse = v end)
-  pulsecb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
+  pulsecb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 26
+  local cdmcb = Check(win, 'Exact DoTs and buffs from the Cooldown Manager', function() return get('cdmMirror') end,
+    function(v)
+      db().cdmMirror = v
+      if v and ns.mirror then F.Try(ns.mirror.Report) end
+    end)
+  cdmcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
   local lagTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
   lagTitle:SetPoint('TOPLEFT', rx, ry)
   lagTitle:SetText('Lag zone (end of cast and GCD)')
@@ -919,7 +926,10 @@ local function fadeStep(dt)
   local shown, visible, anyRecent = ns.frames.shown, fadeVisible, false
   wipe(visible)
   for _, sf in ipairs(shown) do
-    if (sf.indicators and #sf.indicators > 0) or (sf.exact and sf.exact.start) then sf.ehLast = now end
+    if (sf.indicators and #sf.indicators > 0) or (sf.exact and sf.exact.start)
+        or (ns.mirror and ns.mirror.isLive(sf)) then
+      sf.ehLast = now
+    end
     sf.ehLast = sf.ehLast or now
     local recent = now - sf.ehLast < delay
     if recent then anyRecent = true end
