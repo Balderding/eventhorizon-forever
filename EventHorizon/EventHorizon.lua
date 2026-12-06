@@ -3880,6 +3880,12 @@ function ns:Initialize()
   SlashCmdList['EVENTHORIZON'] = function(msg)
     local cmd = string.lower(msg)
     local toggle = cmd == 'toggle'
+      or (cmd == 'off' and self.isActive)
+      or (cmd == 'on' and not self.isActive)
+    if (cmd == 'off' or cmd == 'on') and not toggle then
+      print('EventHorizon is already '..cmd..'.')
+      return
+    end
 
     if cmd == 'help' then
       print('Use "/eventhorizon" or "/eh" to show or hide EventHorizon.')
@@ -3960,7 +3966,7 @@ function ns:Initialize()
       print(string.lower(msg)..' has been turned '..((self.modules[string.lower(msg)].isActive == true) and 'ON' or 'OFF')..'.')
     elseif toggle then
       if self.isActive then
-        print('Deactivating. Use "/eh help" to see what else you can do.')
+        print('EventHorizon is off. "/eh on" turns it back on.')
         self:Deactivate()
         mainframe:UnregisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
       else

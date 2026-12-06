@@ -19,6 +19,7 @@ Classes: Druid, Hunter, Mage, Paladin, Priest, Rogue, Shaman, Warlock, Warrior. 
 | Command | What it does |
 |---|---|
 | `/eh` | Opens the settings window |
+| `/eh off` / `/eh on` | Turns EventHorizon off or on (remembered across logins; also the "EventHorizon on" switch in `/eh`) |
 | `/eh toggle` | Turns EventHorizon on or off |
 | `/eh lock` | Locks or unlocks the position |
 | `/eh check` | Lists spell IDs in your class config that the game does not know |

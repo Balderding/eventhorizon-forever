@@ -696,7 +696,7 @@ local function createWindow()
 
   local hint = win:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
   hint:SetPoint('BOTTOM', 0, 18)
-  hint:SetText('/eh opens this window, /eh toggle turns EventHorizon on/off')
+  hint:SetText('/eh opens this window, /eh off and /eh on turn EventHorizon off and on')
 
   win:SetScript('OnShow', function() ns:RefreshOptions() end)
   win:Hide()
