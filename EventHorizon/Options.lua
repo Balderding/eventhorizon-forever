@@ -39,6 +39,7 @@ local function captureDefaults()
     exactCooldowns = true, -- draw cooldowns exactly in combat (Exact.lua)
     refreshZone = true,    -- highlight the end of DoTs/HoTs/buffs (Refresh.lua)
     cooldownPulse = true,  -- the icon pulses when a cooldown is ready (Pulse.lua)
+    hideObjectives = false, -- hide Blizzard's "All Objectives" tracker (Objectives.lua)
     cdmMirror = false,     -- exact DoTs/buffs in combat from Blizzard's Cooldown Manager (Mirror.lua)
     lagZone = 'ping',    -- shaded zone before the end of casts and the GCD: 'off', 'ping' or 'queue'
   }
@@ -530,7 +531,7 @@ end
 
 local function createWindow()
   win = CreateFrame('Frame', 'EventHorizonOptions', UIParent, 'BackdropTemplate')
-  win:SetSize(740, 672)
+  win:SetSize(740, 698)
   win:SetPoint('CENTER')
   win:SetFrameStrata('DIALOG')
   win:SetToplevel(true)
@@ -613,7 +614,13 @@ local function createWindow()
       db().cdmMirror = v
       if v and ns.mirror then F.Try(ns.mirror.Report) end
     end)
-  cdmcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
+  cdmcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 26
+  local objcb = Check(win, 'Hide the "All Objectives" tracker', function() return get('hideObjectives') end,
+    function(v)
+      db().hideObjectives = v
+      if ns.objectives then F.Try(ns.objectives.Apply) end
+    end)
+  objcb:SetPoint('TOPLEFT', rx - 4, ry); ry = ry - 30
   local lagTitle = win:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
   lagTitle:SetPoint('TOPLEFT', rx, ry)
   lagTitle:SetText('Lag zone (end of cast and GCD)')

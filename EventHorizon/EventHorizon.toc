@@ -14,6 +14,7 @@ Exact.lua
 Refresh.lua
 Pulse.lua
 Mirror.lua
+Objectives.lua
 Options.lua
 Check.lua
 config.lua

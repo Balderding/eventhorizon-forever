@@ -3938,6 +3938,16 @@ function ns:Initialize()
     elseif cmd == 'clearerrors' then
       if EventHorizonDBG.forever then EventHorizonDBG.forever.errors = {} EventHorizonDBG.forever.log = {} end
       print('Errors and log cleared.')
+    elseif cmd == 'objectives' or cmd == 'objectives hide' or cmd == 'objectives show' then
+      EventHorizonDB.ui = EventHorizonDB.ui or {}
+      local ui = EventHorizonDB.ui
+      if cmd == 'objectives hide' then ui.hideObjectives = true
+      elseif cmd == 'objectives show' then ui.hideObjectives = false
+      else ui.hideObjectives = not (ui.hideObjectives == true) end
+      if ns.objectives then F.Try(ns.objectives.Apply) end
+      if ns.RefreshOptions then F.Try(ns.RefreshOptions, ns) end
+      local when = (ns.objectives and ns.objectives.IsPending()) and ' after combat' or ''
+      print('The "All Objectives" tracker is '..(ui.hideObjectives and 'hidden' or 'shown')..when..'.')
     elseif cmd == 'cdm' then
       if ns.mirror then ns.mirror.Report() end
     elseif cmd == 'check' then
